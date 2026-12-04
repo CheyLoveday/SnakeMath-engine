@@ -1,0 +1,5 @@
+include uv.lock
+include examples/parity/Mathfile.yaml
+include examples/parity/evidence.json
+include examples/parity/admissions.json
+include examples/parity/governed.py

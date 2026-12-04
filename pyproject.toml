@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "snakemath"
+version = "0.1.0a1"
+description = "Snakemake-first orchestration for bounded mathematical research campaigns"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = ["Development Status :: 3 - Alpha"]
+requires-python = ">=3.12,<3.14"
+dependencies = ["PyYAML==6.0.3"]
+
+[project.optional-dependencies]
+workflow = ["snakemake==9.20.0"]
+
+[project.urls]
+Repository = "https://github.com/CheyLoveday/SnakeMath-engine"
+
+[project.scripts]
+snakemath = "snakemath.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.12,<0.16", "mypy>=1.16,<2", "types-PyYAML>=6,<7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+snakemath = ["workflows/*.smk"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true

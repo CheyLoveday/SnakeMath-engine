@@ -1,0 +1,1 @@
+"""Offline mathematical research orchestration."""

@@ -1,0 +1,38 @@
+{
+  "schema": "snakemath/campaign-v1",
+  "campaign": "parity",
+  "claims": [
+    {
+      "lane": "parity",
+      "claim": "example/parity",
+      "scope": "finite",
+      "revision": "02b57ba83142d1c1f953c8f532f8f530dc8f3ce4b486f33b7086bf0553f6c54e"
+    }
+  ],
+  "derivations": [
+    {
+      "conclusion": {
+        "claim": "example/parity",
+        "scope": "finite",
+        "revision": "02b57ba83142d1c1f953c8f532f8f530dc8f3ce4b486f33b7086bf0553f6c54e",
+        "witness": null
+      },
+      "premises": [],
+      "joins": [],
+      "kind": "finite_check",
+      "evidence": "3c2b4c82b703352e57713ba4ab77f5f46521d3dc5a7f899e84d5e9dbbf19e90a"
+    }
+  ],
+  "budget": {
+    "per_lane": 1,
+    "total_attempts": 1,
+    "seconds_per_attempt": 10,
+    "total_seconds": 10
+  },
+  "members": {
+    "evidence.json": {
+      "bytes": 50,
+      "sha256": "3c2b4c82b703352e57713ba4ab77f5f46521d3dc5a7f899e84d5e9dbbf19e90a"
+    }
+  }
+}
