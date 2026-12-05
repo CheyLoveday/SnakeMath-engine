@@ -86,7 +86,7 @@ def read_local(root: Path, name: str) -> bytes:
         os.close(directory)
 
 
-def publish_new(path: Path, data: bytes) -> None:
+def publish_new(path: Path, data: bytes, *, sync_directory: bool = False) -> None:
     """Exclusive publication in the destination directory. Exact repeats are idempotent."""
     parent = path.parent.resolve(strict=True)
     portable(path.name)
@@ -103,6 +103,12 @@ def publish_new(path: Path, data: bytes) -> None:
                 raise ValueError(
                     f"destination already contains different content: {path}"
                 )
+        if sync_directory:
+            directory = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
 
 
 def member_bytes(
@@ -150,9 +156,13 @@ def archive(
             k: {"bytes": len(v), "sha256": sha256(v)} for k, v in contents.items()
         },
     }
+    return zip_bytes({**contents, "packet.json": encode(manifest)})
+
+
+def zip_bytes(contents: Mapping[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as output:
-        for name, raw in sorted({**contents, "packet.json": encode(manifest)}.items()):
+        for name, raw in sorted(contents.items()):
             item = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             item.create_system = 3
             item.external_attr = (stat.S_IFREG | 0o644) << 16

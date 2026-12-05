@@ -13,6 +13,8 @@ from typing import Any, Sequence
 import yaml
 
 from . import application as app
+from . import frontier
+from . import journal
 from . import rounds
 from . import workflow
 from .core.wire import decode, encode, record, sha256
@@ -85,6 +87,27 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument(
             "--checkpoint-out", type=Path, help="freeze the selected journal checkpoint"
         )
+    journals = commands.add_parser(
+        "journal", help="snapshot or recover a governed local allocation"
+    ).add_subparsers(dest="operation", required=True)
+    journals.add_parser(
+        "snapshot", help="publish a consistent journal snapshot"
+    ).add_argument("archive", type=Path)
+    for name in ("verify", "restore"):
+        action = journals.add_parser(name)
+        action.add_argument("archive", type=Path)
+        action.add_argument(
+            "--sha256", required=True, help="independently retained snapshot SHA-256"
+        )
+    journals.add_parser(
+        "recover", help="inspect or retain original attempt returns"
+    ).add_argument(
+        "--submission",
+        type=Path,
+        action="append",
+        default=[],
+        help="existing producer return, repeatable",
+    )
     ingest = commands.add_parser(
         "ingest",
         help="record a local attempt event under its exact campaign and revision",
@@ -109,6 +132,12 @@ def _parser() -> argparse.ArgumentParser:
         "--admissions", type=Path, help="explicit owner-scoped route selection"
     )
     assess.add_argument("--checkpoint", type=Path)
+    inspect = commands.add_parser(
+        "frontier", help="inspect routes to an exact closure target"
+    )
+    inspect.add_argument("--target", required=True, help="owner-scoped claim ID")
+    inspect.add_argument("--admissions", type=Path)
+    inspect.add_argument("--checkpoint", type=Path)
     reassess = commands.add_parser(
         "reassess", help="check a proposed revision against frozen reviewed derivations"
     )
@@ -177,6 +206,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "init":
         app.init(args.mathfile)
     c = app.load_campaign(args.mathfile)
+    if args.command == "journal":
+        if args.operation == "snapshot":
+            return journal.snapshot(c, args.authority, args.archive)
+        if args.operation == "verify":
+            return journal.verify(c, args.archive, args.sha256)
+        if args.operation == "restore":
+            return journal.restore(c, args.authority, args.archive, args.sha256)
+        return journal.recover(c, args.authority, args.submission)
     if args.command in ("init", "validate"):
         members = app.selected_files(c)
         if c.research is not None:
@@ -209,6 +246,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 rounds.refutation_revisions(c, history),
             )
         return result
+    if args.command == "frontier":
+        if c.research is None:
+            raise ValueError("frontier requires a governed campaign")
+        rounds.verify_source(c)
+        return frontier.report(
+            c, _selected_history(c, args), app.policy(c, args.admissions), args.target
+        )
     if args.command == "reassess":
         if c.research is None:
             raise ValueError("revision reassessment requires a governed campaign")

@@ -2,12 +2,20 @@
 
 SnakeMath is an experimental, offline Python CLI for bounded mathematical research. A project-owned Mathfile binds claims, admissible derivations, evidence and attempt budgets. The installed local Snakemake workflows build plans, assessments and deterministic research packets. Source owners decide what mathematical conclusions they accept.
 
+## Start here
+
+- [Install](docs/installation.md) and run the [parity quickstart](docs/quickstart.md).
+- [Run the benchmarks and two-round research example](docs/benchmarks.md).
+- [Connect an external agent](docs/agent-integration.md) with the [public skill](skills/run-snakemath/SKILL.md).
+- [Read the architecture](docs/architecture.md), [mathematical semantics](docs/mathematical-semantics.md), and [interchange contracts](docs/interchange.md).
+- [Recover an interrupted campaign](docs/recovery.md) or [verify a retained packet](docs/evidence-and-packets.md).
+
 ## Install the published alpha
 
-Use Python 3.12 or 3.13 and an isolated environment. Install the experimental [v0.1.0a2 release](https://github.com/CheyLoveday/SnakeMath-engine/releases/tag/v0.1.0a2) with its local workflow dependencies. The public source is distributed under the [MIT License](LICENSE).
+Use Python 3.12 or 3.13 and an isolated environment. Install the experimental [v0.1.0a3 release](https://github.com/CheyLoveday/SnakeMath-engine/releases/tag/v0.1.0a3) with its local workflow dependencies. The public source is distributed under the [MIT License](LICENSE).
 
 ```sh
-python -m pip install 'snakemath[workflow] @ https://github.com/CheyLoveday/SnakeMath-engine/releases/download/v0.1.0a2/snakemath-0.1.0a2-py3-none-any.whl'
+python -m pip install 'snakemath[workflow] @ https://github.com/CheyLoveday/SnakeMath-engine/releases/download/v0.1.0a3/snakemath-0.1.0a3-py3-none-any.whl'
 snakemath --version
 snakemath workflows
 ```
@@ -70,7 +78,7 @@ The live journal records the replacement and preserves the earlier checkpoint. T
 This repository is the maintained source for the generic engine, the public
 packet format, and the test suite. Research projects can install a pinned engine
 release and supply their own data and integrations. See the [changelog](CHANGELOG.md)
-for the scope of `0.1.0a2` and the original `0.1.0a1` release.
+for changes in `0.1.0a3` and the earlier alphas.
 
 [Public engine qualification](.github/workflows/python-qa.yml) covers Python
 3.12 and 3.13. It builds the wheel and source distribution, runs the full suite

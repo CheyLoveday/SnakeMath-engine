@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -105,6 +106,21 @@ def findings(
             detail = f"{exception['witness']} | {exception['source_guards']} | {exception['mechanism']}"
             found.append(Finding(kind, exception["claim"], detail))
     return tuple(dict.fromkeys(found))
+
+
+def custom_findings(rows: object, revisions: dict[str, str]) -> tuple[Finding, ...]:
+    found = []
+    for raw in array(rows):
+        row = record(raw, "kind", "claim", "detail")
+        finding = Finding(**{key: token(value) for key, value in row.items()})
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", finding.kind):
+            raise ValueError("custom finding kind must use an owner/name namespace")
+        if finding.claim not in revisions:
+            raise ValueError("custom finding must select an exact campaign lane")
+        found.append(finding)
+    if not found or len(set(found)) != len(found):
+        raise ValueError("require at least one distinct custom finding")
+    return tuple(found)
 
 
 def propose(
