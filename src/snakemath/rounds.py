@@ -149,6 +149,8 @@ def _return(
             extra.append("derivations")
         if "obligations" in row and adaptive_policy(c) is not None:
             extra.append("obligations")
+        if "custom_findings" in row:
+            extra.append("custom_findings")
     value = record(
         row,
         "campaign_sha256",
@@ -219,6 +221,8 @@ def _return(
         )
     if "obligations" in extra:
         adaptive.findings(value, c.revisions)
+    if "custom_findings" in extra:
+        adaptive.custom_findings(value["custom_findings"], c.revisions)
     _returned_derivations(value, card, c)
     return value
 

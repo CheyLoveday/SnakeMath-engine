@@ -13,6 +13,7 @@ from typing import Any, Sequence
 import yaml
 
 from . import application as app
+from . import frontier
 from . import rounds
 from . import workflow
 from .core.wire import decode, encode, record, sha256
@@ -109,6 +110,12 @@ def _parser() -> argparse.ArgumentParser:
         "--admissions", type=Path, help="explicit owner-scoped route selection"
     )
     assess.add_argument("--checkpoint", type=Path)
+    inspect = commands.add_parser(
+        "frontier", help="inspect routes to an exact closure target"
+    )
+    inspect.add_argument("--target", required=True, help="owner-scoped claim ID")
+    inspect.add_argument("--admissions", type=Path)
+    inspect.add_argument("--checkpoint", type=Path)
     reassess = commands.add_parser(
         "reassess", help="check a proposed revision against frozen reviewed derivations"
     )
@@ -209,6 +216,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 rounds.refutation_revisions(c, history),
             )
         return result
+    if args.command == "frontier":
+        if c.research is None:
+            raise ValueError("frontier requires a governed campaign")
+        rounds.verify_source(c)
+        return frontier.report(
+            c, _selected_history(c, args), app.policy(c, args.admissions), args.target
+        )
     if args.command == "reassess":
         if c.research is None:
             raise ValueError("revision reassessment requires a governed campaign")
