@@ -59,6 +59,19 @@ def verdict(c, output):
     }
 
 
+def test_snapshot_requires_a_committed_campaign_event(tmp_path, governed):
+    c, authority, _ = governed
+    db = rounds.authority_path(c, authority)
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("VACUUM")
+    mathfile = c.root / c.mathfile
+    assert answer(mathfile, "--authority", authority, "status")["recorded_events"] == 0
+    archive = tmp_path / "unbound.zip"
+    result = cli(mathfile, "--authority", authority, "journal", "snapshot", archive)
+    assert result.returncode == 1 and b"recorded campaign event" in result.stderr
+    assert not archive.exists()
+
+
 def test_restore_reservation_and_refuse_foreign_authority(tmp_path, governed):
     c, authority, _ = governed
     mathfile = c.root / c.mathfile

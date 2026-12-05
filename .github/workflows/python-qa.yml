@@ -61,6 +61,7 @@ jobs:
             "$env_path/bin/python" -I scripts/release_smoke.py "$RUNNER_TEMP/consumer-$kind"
           done
       - name: Run the public benchmark and research examples against the wheel
+        shell: bash
         run: |
           export PATH="$RUNNER_TEMP/wheel/bin:$PATH"
           python -I examples/benchmarks/run.py "$RUNNER_TEMP/benchmarks" | tee "$RUNNER_TEMP/benchmarks.json"

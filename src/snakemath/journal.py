@@ -63,7 +63,10 @@ def _database_state(c: app.Campaign, path: Path) -> rounds.Snapshot:
             raise ValueError("snapshot journal must be a standalone database")
         if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise ValueError("snapshot journal failed SQLite integrity checks")
-    return rounds.journal(c, path)
+    state = rounds.journal(c, path)
+    if not state.records:
+        raise ValueError("journal snapshots require a recorded campaign event")
+    return state
 
 
 def _inputs(c: app.Campaign) -> dict[str, bytes]:

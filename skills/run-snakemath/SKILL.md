@@ -9,7 +9,8 @@ Work from the consumer project with the selected Mathfile. Check
 `snakemath --version` and `snakemath workflows`. The public
 [installation guide](../../docs/installation.md) covers the wheel and
 workflow extra. If this skill was copied into a host, use the matching
-public SnakeMath-engine checkout for the referenced documentation.
+[public SnakeMath-engine checkout](https://github.com/CheyLoveday/SnakeMath-engine/tree/v0.1.0a3)
+for the referenced documentation.
 Place `--mathfile PATH` and `--authority DIR` before the command.
 Use `snakemath init` in an empty directory when asked to start a project.
 
