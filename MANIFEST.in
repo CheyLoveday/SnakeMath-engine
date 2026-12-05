@@ -3,3 +3,5 @@ include examples/parity/Mathfile.yaml
 include examples/parity/evidence.json
 include examples/parity/admissions.json
 include examples/parity/governed.py
+include docs/release-checks.md
+include scripts/release_smoke.py
