@@ -49,7 +49,8 @@ path. Use the following procedure for a governed v2 Mathfile.
    premise or competing route. Use `run --advance --submissions RETURNS
    --reviews REVIEWS` on reviewed automatic follow-ups. For a bespoke
    method, record a namespaced finding and use
-   `extend --proposal FILE` at a frozen checkpoint to add the next card.
+   `extend --proposal FILE` at a frozen checkpoint to add a fresh claim and
+   its next card.
    Use `revise --proposal FILE` when the statement itself changes.
    [Adaptive rounds](../../docs/adaptive-research.md) and
    [revisions](../../docs/claim-revisions.md) give the exact selections.

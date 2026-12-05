@@ -27,7 +27,8 @@ snakemath --authority ./authority journal recover
 
 Restore creates the missing database atomically. Repeating an identical restore succeeds while it still selects those exact bytes. An existing database with different bytes, an allocation with SQLite sidecars, a foreign allocation path or a foreign campaign fails verification or restore. Recreating the original directory requires the same canonical path. Authority relocation has no recovery command.
 
-Use the recovered attempt ID for every subsequent phase:
+Use `outstanding_attempts[].identity` from `journal recover` as the `attempt`
+in each subsequent return or event:
 
 | Interruption | Continue from |
 | --- | --- |

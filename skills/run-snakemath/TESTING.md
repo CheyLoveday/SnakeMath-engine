@@ -20,7 +20,20 @@ skill file and run the installed CLI.
 
 ## Independent use
 
-Fresh-host activation and two-round behavioral qualification require a
-separate evaluator and the integrated a3 release candidate. Record operator,
-engine and skill identities, input source, review and replay outcomes,
-unresolved obligations, and any interruption or failed control in that trial.
+A fresh evaluator used only the public engine and skill to operate a separate
+Git consumer repository against candidate `7af4930923fb3ef7967e01f17d89ac32b4bf2866`.
+The evaluator installed the candidate wheel in an isolated Python 3.13.12
+environment and pinned the Erdős–Straus statement and finite subclaims. Two
+different methods checked `2 ≤ n ≤ 100`. A reviewed extension checked
+`101 ≤ n ≤ 1000`. Four returns qualified and one faulty overclaim was rejected.
+An exact control at `n = 73` refuted the forced-denominator helper. The
+unrestricted conjecture remained open.
+
+The second-round worker was interrupted after writing its output. The evaluator
+restored the verified snapshot, retained that original return without charging
+another attempt, then applied its independent review. An authority-free consumer
+verified and regenerated the packet. Changed admissions and a substituted
+checkpoint were rejected. The verified archive SHA-256 was
+`529da98c1ff58d8e7018a347c81ba02b2c678d514d01092ea0c13a98687a3a28`.
+This is one guided usage trial. The separately qualified release checks bind
+the final revision and the published distributions.
