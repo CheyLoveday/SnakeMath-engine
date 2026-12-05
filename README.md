@@ -4,10 +4,10 @@ SnakeMath is an experimental, offline Python CLI for bounded mathematical resear
 
 ## Install the published alpha
 
-Use Python 3.12 or 3.13 and an isolated environment. Install the experimental [v0.1.0a1 release](https://github.com/CheyLoveday/SnakeMath-engine/releases/tag/v0.1.0a1) with its local workflow dependencies. The public source is distributed under the [MIT License](LICENSE).
+Use Python 3.12 or 3.13 and an isolated environment. Install the experimental [v0.1.0a2 release](https://github.com/CheyLoveday/SnakeMath-engine/releases/tag/v0.1.0a2) with its local workflow dependencies. The public source is distributed under the [MIT License](LICENSE).
 
 ```sh
-python -m pip install 'snakemath[workflow] @ git+https://github.com/CheyLoveday/SnakeMath-engine.git@v0.1.0a1'
+python -m pip install 'snakemath[workflow] @ https://github.com/CheyLoveday/SnakeMath-engine/releases/download/v0.1.0a2/snakemath-0.1.0a2-py3-none-any.whl'
 snakemath --version
 snakemath workflows
 ```
