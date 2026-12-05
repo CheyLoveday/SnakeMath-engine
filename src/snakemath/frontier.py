@@ -12,6 +12,37 @@ from .core.graph import Derivation, Fact
 from .core.wire import encode, sha256
 
 
+def _custom_findings(
+    campaign: app.Campaign,
+    snapshot: rounds.Snapshot,
+    attempt_states: dict[str, str],
+) -> list[dict[str, Any]]:
+    reservations = {e.attempt: e.lane for e in snapshot.events if e.action == "reserve"}
+    active = dict(snapshot.active_targets)
+    findings = []
+    for attempt, returned in sorted(snapshot.returned.items()):
+        if "custom_findings" not in returned:
+            continue
+        binding = snapshot.card_bindings.get(reservations[attempt])
+        frozen = dict(campaign.targets if binding is None else binding.targets)
+        findings.append(
+            {
+                "attempt": attempt,
+                "state": attempt_states[attempt],
+                "return_sha256": sha256(encode(returned)),
+                "findings": [
+                    {
+                        **finding,
+                        "revision": frozen[finding["claim"]].revision,
+                        "active": frozen[finding["claim"]] == active[finding["claim"]],
+                    }
+                    for finding in returned["custom_findings"]
+                ],
+            }
+        )
+    return findings
+
+
 def report(
     campaign: app.Campaign,
     snapshot: rounds.Snapshot,
@@ -33,6 +64,9 @@ def report(
     blocked = assessed["blocked"]
     claim_status = {row["lane"]: row["disposition"] for row in assessed["claims"]}
     lanes = {fact.claim: lane for lane, fact in active.targets}
+    refuted = {
+        claim for claim, lane in lanes.items() if claim_status[lane] == "REFUTED"
+    }
     active_routes = {route.identity: route for route in active.routes}
     closed = {active_routes[key].conclusion for key in supported}
     by_conclusion: dict[Fact, list[tuple[str, Derivation]]] = defaultdict(list)
@@ -51,26 +85,29 @@ def report(
         needs_premises = False
         for key, route in by_conclusion[fact]:
             reason = blocked.get(key)
-            stale = reason == "STALE_OR_UNKNOWN_CLAIM"
-            unresolved = [p for p in route.premises if p not in closed]
-            routes[key] = {
-                "derivation": asdict(route),
-                "status": reason or "GROUNDED",
-                "open_premises": [asdict(p) for p in unresolved if not stale],
-                "evidence": assessed["evidence"].get(key),
-            }
-            if reason not in {
+            eligible = reason not in {
                 "STALE_OR_UNKNOWN_CLAIM",
                 "INCOMPATIBLE_WITNESSES",
                 "FINITE_COVERAGE_ONLY",
-            }:
+            }
+            unresolved = [
+                p
+                for p in route.premises
+                if eligible and p not in closed and p.claim not in refuted
+            ]
+            routes[key] = {
+                "derivation": asdict(route),
+                "status": reason or "GROUNDED",
+                "open_premises": [asdict(p) for p in unresolved],
+                "refuted_premises": [
+                    asdict(p) for p in route.premises if eligible and p.claim in refuted
+                ],
+                "evidence": assessed["evidence"].get(key),
+            }
+            if eligible:
                 pending.extend(route.premises)
                 needs_premises |= bool(unresolved)
-        if (
-            fact not in closed
-            and not needs_premises
-            and claim_status[lanes[fact.claim]] != "REFUTED"
-        ):
+        if fact not in closed and not needs_premises and fact.claim not in refuted:
             open_leaves.append(asdict(fact))
 
     plan = rounds.planned(campaign, snapshot)
@@ -102,15 +139,6 @@ def report(
         },
         "cards": plan["cards"],
         "followups": plan.get("followups", []),
-        "custom_findings": [
-            {
-                "attempt": attempt,
-                "state": attempt_states[attempt],
-                "return_sha256": sha256(encode(returned)),
-                "findings": returned["custom_findings"],
-            }
-            for attempt, returned in sorted(snapshot.returned.items())
-            if "custom_findings" in returned
-        ],
+        "custom_findings": _custom_findings(campaign, snapshot, attempt_states),
         "owner_acceptance": assessed["owner_acceptance"],
     }

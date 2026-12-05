@@ -37,7 +37,9 @@ A custom finding can retain an observation with a namespaced `kind` such as
 `project/residue_pattern`, the relevant `claim` lane and its exact `detail`.
 Each part of the kind starts with a lowercase ASCII letter or digit and
 may also contain periods, underscores and hyphens. Review binds the whole
-return. Automatic follow-ups use the policy's known
+return. The frontier lists the attempt state and each finding's original
+claim revision. A finding with `active: false` refers to a superseded revision.
+Automatic follow-ups use the policy's known
 triggers. To act on a custom finding, select its qualified return in a
 governed extension and describe the proposed method in a new card.
 

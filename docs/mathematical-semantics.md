@@ -46,7 +46,7 @@ snakemath --authority authority frontier --target example/parity
 Add `--admissions POLICY.json` when using a policy. Supply
 `--checkpoint CHECKPOINT.json` to examine a frozen selection. The report
 binds the checkpoint and policy hashes. It shows the target
-disposition, active facts, connected routes and their unresolved premises,
+disposition, active facts, connected routes and their open or refuted premises,
 plus remaining reservation budget, cards and findings. Keep the finite
 domain, verified evidence, proof assurance, owner acceptance and open
 obligations visible in the research report.
