@@ -2,12 +2,12 @@
 
 SnakeMath is an experimental, offline Python CLI for bounded mathematical research. A project-owned Mathfile binds claims, admissible derivations, evidence and attempt budgets. The installed local Snakemake workflows build plans, assessments and deterministic research packets. Source owners decide what mathematical conclusions they accept.
 
-## Install the candidate
+## Install the published alpha
 
-Use Python 3.12 or 3.13 and an isolated environment. Install the experimental [v0.1.0a1 release](https://github.com/CheyLoveday/SnakeMath-engine/releases/tag/v0.1.0a1) with its local workflow dependencies. The public source is distributed under the [MIT License](LICENSE).
+Use Python 3.12 or 3.13 and an isolated environment. Install the experimental [v0.1.0a2 release](https://github.com/CheyLoveday/SnakeMath-engine/releases/tag/v0.1.0a2) with its local workflow dependencies. The public source is distributed under the [MIT License](LICENSE).
 
 ```sh
-python -m pip install 'snakemath[workflow] @ git+https://github.com/CheyLoveday/SnakeMath-engine.git@v0.1.0a1'
+python -m pip install 'snakemath[workflow] @ https://github.com/CheyLoveday/SnakeMath-engine/releases/download/v0.1.0a2/snakemath-0.1.0a2-py3-none-any.whl'
 snakemath --version
 snakemath workflows
 ```
@@ -63,3 +63,19 @@ The generated proposal has this complete shape. The helper fills the three diges
 ```
 
 The live journal records the replacement and preserves the earlier checkpoint. The new statement begins open and requires evidence for the extended interval. A subsequent change must select the latest checkpoint and active statement revision.
+
+
+## Engine development and release checks
+
+This repository is the maintained source for the generic engine, the public
+packet format, and the test suite. Research projects can install a pinned engine
+release and supply their own data and integrations. See the [changelog](CHANGELOG.md)
+for the scope of `0.1.0a2` and the original `0.1.0a1` release.
+
+[Public engine qualification](.github/workflows/python-qa.yml) covers Python
+3.12 and 3.13. It builds the wheel and source distribution, runs the full suite
+against the wheel outside the checkout, and tests fresh consumer installs of
+both artifacts. Each passing job retains its qualified distributions, checksums,
+source and lock provenance, and JUnit results for seven days.
+[Local release checks](docs/release-checks.md) give the
+corresponding commands and publication requirements.

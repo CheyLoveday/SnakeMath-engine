@@ -1,0 +1,82 @@
+name: Public engine qualification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installed-distributions:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12.8", "3.13.1"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.5.7"
+          enable-cache: false
+      - name: Build distributions and install the wheel for tests
+        run: |
+          uv python install "$UV_PYTHON"
+          uv sync --locked --all-extras --no-install-project
+          uv build --python .venv/bin/python --out-dir "$RUNNER_TEMP/dist"
+          uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/dist/snakemath-*.whl
+          uv pip check --python .venv/bin/python
+          (cd "$RUNNER_TEMP/dist" && sha256sum snakemath-*.{whl,tar.gz} | tee SHA256SUMS)
+      - name: Check source lint and types
+        run: |
+          .venv/bin/ruff check src tests scripts
+          .venv/bin/mypy src
+      - name: Run the complete suite against the installed wheel
+        run: |
+          cp -R tests "$RUNNER_TEMP/tests"
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/.venv/bin/python" -I -m pytest -q tests --junitxml=tests.xml
+          "$GITHUB_WORKSPACE/.venv/bin/python" -I -c 'from xml.etree.ElementTree import parse; counts = parse("tests.xml").getroot().findall("testsuite"); assert sum(int(row.attrib["tests"]) for row in counts) > 0; assert all(row.attrib["skipped"] == "0" for row in counts)'
+      - name: Exercise fresh wheel and sdist consumers
+        run: |
+          uv export --locked --all-extras --no-dev --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/requirements.txt"
+          for archive in "$RUNNER_TEMP"/dist/snakemath-*.{whl,tar.gz}; do
+            kind=wheel
+            [[ "$archive" == *.whl ]] || kind=sdist
+            env_path="$RUNNER_TEMP/$kind"
+            uv venv --python "$UV_PYTHON" "$env_path"
+            uv pip sync --python "$env_path/bin/python" "$RUNNER_TEMP/requirements.txt"
+            uv pip install --python "$env_path/bin/python" --no-deps "$archive"
+            uv pip check --python "$env_path/bin/python"
+            "$env_path/bin/python" -I scripts/release_smoke.py "$RUNNER_TEMP/consumer-$kind"
+          done
+      - name: Record distribution provenance
+        run: |
+          {
+            git rev-parse HEAD
+            sha256sum uv.lock
+            uv --version
+            .venv/bin/python --version
+          } > "$RUNNER_TEMP/dist/build-provenance.txt"
+      - name: Retain qualified distributions and test results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: snakemath-${{ matrix.python }}-${{ github.sha }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/dist/snakemath-*.whl
+            ${{ runner.temp }}/dist/snakemath-*.tar.gz
+            ${{ runner.temp }}/dist/SHA256SUMS
+            ${{ runner.temp }}/dist/build-provenance.txt
+            ${{ runner.temp }}/tests.xml

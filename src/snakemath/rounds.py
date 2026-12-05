@@ -861,6 +861,8 @@ def reassess(
     c: app.Campaign, state: Snapshot, admitted: frozenset[str], proposal: object
 ) -> dict[str, Any]:
     """Assess consequences of replacing hypotheses in a fixture without altering history."""
+    qualified = qualified_returns(state)
+    return_revisions = refutation_revisions(c, state)
     c = state.with_reviewed_routes(c)
     change = record(proposal, "campaign_sha256", "revisions")
     if change["campaign_sha256"] != c.identity or not isinstance(
@@ -880,9 +882,10 @@ def reassess(
     after = {fact.claim: (fact.revision, fact.scope) for _, fact in targets}
     affected = {fact.claim for fact in affected_revisions(before, after, c.routes)}
     original = app.assessment(c, admitted, reviewed=state.reviewed)
-    revised = app.assessment(
-        replace(c, targets=targets), admitted, reviewed=state.reviewed
-    )
+    app.research_dispositions(c, original, qualified, return_revisions)
+    revised_campaign = replace(c, targets=targets)
+    revised = app.assessment(revised_campaign, admitted, reviewed=state.reviewed)
+    app.research_dispositions(revised_campaign, revised, qualified, return_revisions)
     return {
         "schema": "snakemath/reassessment-v1",
         "campaign_sha256": c.identity,
