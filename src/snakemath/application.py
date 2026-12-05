@@ -481,18 +481,28 @@ def research_dispositions(
     refutation_revisions: Mapping[str, Mapping[str, str]] | None = None,
 ) -> None:
     refs: dict[str, list[str]] = {}
+    active_revisions = c.revisions
     for identity, value in sorted(qualified.items()):
         for exception in value["exceptions"]:
             if exception["kind"] in ("helper_counterexample", "target_counterexample"):
                 lane = exception["claim"]
                 if (
                     refutation_revisions is None
-                    or refutation_revisions[identity].get(lane) == c.revisions[lane]
+                    or refutation_revisions[identity].get(lane)
+                    == active_revisions[lane]
                 ):
                     refs.setdefault(lane, []).append(identity)
+    # Supported derivations include witness applications that the claim summary
+    # deliberately does not promote to the uninstantiated target.
+    supported = set(assessed["supported"]) if refs else set()
+    supported_claims = {
+        route.conclusion.claim
+        for route in c.routes
+        if supported and route.identity in supported
+    }
     for row, (_, fact) in zip(assessed["claims"], c.targets, strict=True):
         refutations = refs.get(row["lane"], [])
-        if refutations and row["grounded"]:
+        if refutations and fact.claim in supported_claims:
             raise ValueError(
                 f"selected research contradicts grounding for {fact.claim}"
             )
