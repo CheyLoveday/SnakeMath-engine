@@ -238,6 +238,8 @@ def test_recover_computed_batch_and_interrupt_review(tmp_path, governed):
         "--sha256",
         receipt["snapshot_sha256"],
     )
+    # The live restored history must regenerate the exact earlier packet and assessment.
+    answer(mathfile, "--authority", authority, "packet", "verify", archive)
 
     # Exit after beginning a terminal event write and before SQLite commits it.
     terminal = {
