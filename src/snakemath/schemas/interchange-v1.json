@@ -1,0 +1,1223 @@
+{
+  "$defs": {
+    "admissions": {
+      "additionalProperties": false,
+      "properties": {
+        "admitted": {
+          "items": {
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "campaign_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "schema": {
+          "const": "snakemath/admissions-v1"
+        }
+      },
+      "required": [
+        "schema",
+        "campaign_sha256",
+        "admitted"
+      ],
+      "type": "object"
+    },
+    "budget": {
+      "additionalProperties": false,
+      "properties": {
+        "per_lane": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "seconds_per_attempt": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "total_attempts": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "total_seconds": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "per_lane",
+        "total_attempts",
+        "seconds_per_attempt",
+        "total_seconds"
+      ],
+      "type": "object"
+    },
+    "card": {
+      "additionalProperties": false,
+      "properties": {
+        "adverse": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "conclusions": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "gap": {
+          "enum": [
+            "open_premise",
+            "representation_adequacy",
+            "witness_compatibility",
+            "coverage",
+            "uniform_bound"
+          ]
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "method": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "obligation": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preservation": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "reentry": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "representation": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "return_contract": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "round": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "route": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "seconds": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "stop": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "round",
+        "obligation",
+        "route",
+        "representation",
+        "preservation",
+        "method",
+        "adverse",
+        "stop",
+        "reentry",
+        "return_contract",
+        "gap",
+        "inputs",
+        "conclusions",
+        "seconds",
+        "parent"
+      ],
+      "type": "object"
+    },
+    "checkpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/history_record"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "schema": {
+          "const": "snakemath/checkpoint-v1"
+        }
+      },
+      "required": [
+        "schema",
+        "campaign_sha256",
+        "records"
+      ],
+      "type": "object"
+    },
+    "claim": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "lane": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "finite",
+            "universal"
+          ]
+        }
+      },
+      "required": [
+        "lane",
+        "claim",
+        "revision",
+        "scope"
+      ],
+      "type": "object"
+    },
+    "derivation": {
+      "additionalProperties": false,
+      "properties": {
+        "conclusion": {
+          "$ref": "#/$defs/fact"
+        },
+        "evidence": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "joins": {
+          "items": {
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "finite_check",
+            "reviewed_argument"
+          ]
+        },
+        "premises": {
+          "items": {
+            "$ref": "#/$defs/fact"
+          },
+          "minItems": 0,
+          "type": "array"
+        }
+      },
+      "required": [
+        "conclusion",
+        "premises",
+        "joins",
+        "kind",
+        "evidence"
+      ],
+      "type": "object"
+    },
+    "extension": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "cards": {
+          "items": {
+            "$ref": "#/$defs/card"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "checkpoint_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "lane": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "finite",
+                  "universal"
+                ]
+              },
+              "statement": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "lane",
+              "claim",
+              "scope",
+              "statement"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "schema": {
+          "const": "snakemath/campaign-extension-v1"
+        }
+      },
+      "required": [
+        "schema",
+        "campaign_sha256",
+        "checkpoint_sha256",
+        "claims",
+        "cards"
+      ],
+      "type": "object"
+    },
+    "fact": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "finite",
+            "universal"
+          ]
+        },
+        "witness": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "claim",
+        "revision",
+        "scope",
+        "witness"
+      ],
+      "type": "object"
+    },
+    "history_record": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "reserve",
+                "unknown",
+                "reported",
+                "retained",
+                "qualified",
+                "no_progress",
+                "failed",
+                "cancelled"
+              ]
+            },
+            "attempt": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "event_id": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "lane": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "revision": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            },
+            "seconds": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event_id",
+            "lane",
+            "revision",
+            "attempt",
+            "seconds",
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "const": "retained"
+            },
+            "attempt": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "event_id": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "lane": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "return": {
+              "$ref": "#/$defs/return"
+            },
+            "revision": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            },
+            "seconds": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event_id",
+            "lane",
+            "revision",
+            "attempt",
+            "seconds",
+            "action",
+            "return"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "qualified",
+                "no_progress",
+                "failed",
+                "cancelled"
+              ]
+            },
+            "attempt": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "event_id": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "lane": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "review": {
+              "$ref": "#/$defs/review"
+            },
+            "revision": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            },
+            "seconds": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event_id",
+            "lane",
+            "revision",
+            "attempt",
+            "seconds",
+            "action",
+            "review"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "event_id": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "extension": {
+              "$ref": "#/$defs/extension"
+            }
+          },
+          "required": [
+            "event_id",
+            "extension"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "claim_revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "event_id": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event_id",
+            "claim_revision"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "manifest": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "campaign_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "members": {
+          "additionalProperties": {
+            "$ref": "#/$defs/member"
+          },
+          "type": "object"
+        },
+        "owner_acceptance": {
+          "const": "NOT_REQUESTED"
+        },
+        "schema": {
+          "enum": [
+            "snakemath/packet-v1",
+            "snakemath/packet-v2"
+          ]
+        },
+        "scope": {
+          "const": "LOCAL_RESEARCH_ONLY"
+        }
+      },
+      "required": [
+        "schema",
+        "campaign",
+        "campaign_sha256",
+        "scope",
+        "owner_acceptance",
+        "members"
+      ],
+      "type": "object"
+    },
+    "mathfile-v1": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/budget"
+        },
+        "campaign": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/claim"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "derivations": {
+          "items": {
+            "$ref": "#/$defs/derivation"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "members": {
+          "additionalProperties": {
+            "$ref": "#/$defs/member"
+          },
+          "type": "object"
+        },
+        "schema": {
+          "const": "snakemath/campaign-v1"
+        }
+      },
+      "required": [
+        "schema",
+        "campaign",
+        "claims",
+        "derivations",
+        "budget",
+        "members"
+      ],
+      "type": "object"
+    },
+    "mathfile-v2": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/budget"
+        },
+        "campaign": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/claim"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "derivations": {
+          "items": {
+            "$ref": "#/$defs/derivation"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "members": {
+          "additionalProperties": {
+            "$ref": "#/$defs/member"
+          },
+          "type": "object"
+        },
+        "research": {
+          "$ref": "#/$defs/research"
+        },
+        "schema": {
+          "const": "snakemath/campaign-v2"
+        }
+      },
+      "required": [
+        "schema",
+        "campaign",
+        "claims",
+        "derivations",
+        "budget",
+        "members",
+        "research"
+      ],
+      "type": "object"
+    },
+    "member": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        }
+      },
+      "required": [
+        "bytes",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "research": {
+      "additionalProperties": false,
+      "properties": {
+        "adaptive": {
+          "additionalProperties": false,
+          "properties": {
+            "max_depth": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "seconds_per_child": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "triggers": {
+              "items": {
+                "enum": [
+                  "missing_lemma",
+                  "counterexample",
+                  "representation_collision",
+                  "arithmetic_obstruction",
+                  "insufficient_coverage",
+                  "incompatible_witnesses",
+                  "missing_formal_dependency",
+                  "blocked_route",
+                  "reusable_result"
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "max_depth",
+            "seconds_per_child",
+            "triggers"
+          ],
+          "type": "object"
+        },
+        "allocation": {
+          "additionalProperties": false,
+          "properties": {
+            "authority_sha256": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            },
+            "id": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "authority_sha256"
+          ],
+          "type": "object"
+        },
+        "cards": {
+          "items": {
+            "$ref": "#/$defs/card"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "source": {
+          "additionalProperties": false,
+          "properties": {
+            "commit": {
+              "pattern": "^[a-f0-9]{40}(?![\\s\\S])",
+              "type": "string"
+            },
+            "member": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "owner": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "path": {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            "sha256": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            }
+          },
+          "required": [
+            "owner",
+            "commit",
+            "path",
+            "member",
+            "sha256"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "source",
+        "allocation",
+        "cards"
+      ],
+      "type": "object"
+    },
+    "return": {
+      "additionalProperties": false,
+      "properties": {
+        "artifacts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "attempt": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "campaign_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "card_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "custom_findings": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "detail": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "kind": {
+                "pattern": "^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "claim",
+              "detail"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "derivations": {
+          "items": {
+            "$ref": "#/$defs/derivation"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "exceptions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "target_counterexample",
+                  "helper_counterexample",
+                  "representation_collision",
+                  "unliftable",
+                  "incomplete",
+                  "implementation_defect"
+                ]
+              },
+              "mechanism": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_guards": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "witness": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "claim",
+              "witness",
+              "source_guards",
+              "mechanism"
+            ],
+            "type": "object"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "proof_candidate",
+            "counterexample",
+            "finite_result",
+            "obstruction",
+            "residual"
+          ]
+        },
+        "obligations": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "detail": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "missing_lemma",
+                  "counterexample",
+                  "representation_collision",
+                  "arithmetic_obstruction",
+                  "insufficient_coverage",
+                  "incompatible_witnesses",
+                  "missing_formal_dependency",
+                  "blocked_route",
+                  "reusable_result"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "claim",
+              "detail"
+            ],
+            "type": "object"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "native_assurance": {
+              "const": "NOT_RUN"
+            },
+            "wall_ms": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "wall_ms",
+            "native_assurance"
+          ],
+          "type": "object"
+        },
+        "residual": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "scope": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "stop_reason": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        }
+      },
+      "required": [
+        "campaign_sha256",
+        "card_sha256",
+        "attempt",
+        "kind",
+        "scope",
+        "artifacts",
+        "exceptions",
+        "residual",
+        "stop_reason",
+        "observed"
+      ],
+      "type": "object"
+    },
+    "review": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "REJECTED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "derivations": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "QUALIFIED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "basis": {
+                "enum": [
+                  "INDEPENDENT_REVIEW",
+                  "INDEPENDENT_CHECK"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "basis": {
+          "enum": [
+            "INDEPENDENT_REVIEW",
+            "INDEPENDENT_CHECK",
+            "SELF_REVIEW"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "QUALIFIED",
+            "REJECTED"
+          ]
+        },
+        "derivations": {
+          "items": {
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 0,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "findings": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "return_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "reviewer": {
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        }
+      },
+      "required": [
+        "return_sha256",
+        "decision",
+        "basis",
+        "reviewer",
+        "findings",
+        "derivations"
+      ],
+      "type": "object"
+    },
+    "revision": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "cards": {
+          "items": {
+            "$ref": "#/$defs/card"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "checkpoint_sha256": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "replacements": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              },
+              "previous_revision": {
+                "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "finite",
+                  "universal"
+                ]
+              },
+              "statement": {
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "claim",
+              "previous_revision",
+              "scope",
+              "statement"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "schema": {
+          "const": "snakemath/claim-revision-v1"
+        }
+      },
+      "required": [
+        "schema",
+        "campaign_sha256",
+        "checkpoint_sha256",
+        "replacements",
+        "cards"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/mathfile-v1"
+    },
+    {
+      "$ref": "#/$defs/mathfile-v2"
+    },
+    {
+      "$ref": "#/$defs/claim"
+    },
+    {
+      "$ref": "#/$defs/card"
+    },
+    {
+      "$ref": "#/$defs/return"
+    },
+    {
+      "$ref": "#/$defs/review"
+    },
+    {
+      "$ref": "#/$defs/admissions"
+    },
+    {
+      "$ref": "#/$defs/checkpoint"
+    },
+    {
+      "$ref": "#/$defs/extension"
+    },
+    {
+      "$ref": "#/$defs/revision"
+    },
+    {
+      "$ref": "#/$defs/manifest"
+    }
+  ],
+  "description": "Structural schemas. Select a contract by its $defs name. The engine checks cross-record semantics.",
+  "title": "SnakeMath interchange catalogue v1"
+}

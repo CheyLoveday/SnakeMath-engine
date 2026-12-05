@@ -60,6 +60,11 @@ jobs:
             uv pip check --python "$env_path/bin/python"
             "$env_path/bin/python" -I scripts/release_smoke.py "$RUNNER_TEMP/consumer-$kind"
           done
+      - name: Run the public benchmark and research examples against the wheel
+        run: |
+          export PATH="$RUNNER_TEMP/wheel/bin:$PATH"
+          python -I examples/benchmarks/run.py "$RUNNER_TEMP/benchmarks" | tee "$RUNNER_TEMP/benchmarks.json"
+          python -I examples/research/run.py "$RUNNER_TEMP/research" | tee "$RUNNER_TEMP/research.json"
       - name: Record distribution provenance
         run: |
           {
@@ -80,3 +85,5 @@ jobs:
             ${{ runner.temp }}/dist/SHA256SUMS
             ${{ runner.temp }}/dist/build-provenance.txt
             ${{ runner.temp }}/tests.xml
+            ${{ runner.temp }}/benchmarks.json
+            ${{ runner.temp }}/research.json

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "snakemath"
-version = "0.1.0a2"
+version = "0.1.0a3"
 description = "Snakemake-first orchestration for bounded mathematical research campaigns"
 readme = "README.md"
 license = "MIT"
@@ -23,13 +23,13 @@ Repository = "https://github.com/CheyLoveday/SnakeMath-engine"
 snakemath = "snakemath.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "ruff>=0.12,<0.16", "mypy>=1.16,<2", "types-PyYAML>=6,<7"]
+dev = ["jsonschema==4.25.1", "pytest>=8,<10", "ruff>=0.12,<0.16", "mypy>=1.16,<2", "types-PyYAML>=6,<7"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-snakemath = ["workflows/*.smk"]
+snakemath = ["workflows/*.smk", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

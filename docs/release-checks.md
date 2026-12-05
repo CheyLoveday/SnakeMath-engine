@@ -8,8 +8,9 @@ replayable. Existing published tags and assets have fixed identities.
 
 Use uv 0.5.7 and Python 3.12.8 or 3.13.1. The workflow runs both cells on Ubuntu
 24.04 with 15 minutes per job. CI checks out without retaining Git credentials
-and uses a read-only repository token. Package dependencies come from `uv.lock`. The build backend
-is pinned to setuptools 80.9.0 and runs in an isolated environment.
+and uses a read-only repository token. Package dependencies come from `uv.lock`.
+The build backend is pinned to setuptools 80.9.0 and runs in an isolated
+environment.
 
 Run this from the source root. The fresh temporary directory receives the
 distributions and the independent consumer environments.
@@ -47,15 +48,28 @@ checkpoint must reject that packet. Each consumer has its own environment.
 
 ## Publish from a selected revision
 
-Record the source commit, both hosted matrix outcomes, artifact sizes and
-SHA-256s. Inspect wheel and sdist membership and the MIT licence metadata.
-Select the exact wheel and sdist for the next tag, publish them with their
-checksums, and download both assets to check the released bytes against the
-selected hashes. Publication is a separate release operation.
+Use the CI run for the final release revision. A pull-request build can
+record GitHub's synthetic merge revision. Each passing job uploads its
+wheel and sdist, `SHA256SUMS` and `build-provenance.txt` under `dist/`,
+alongside `tests.xml`. The artifact name binds the matrix interpreter, event
+SHA and run attempt. GitHub retains these artifacts for seven days.
+
+Record both hosted matrix outcomes. Check the exact source commit and
+`uv.lock` SHA-256 in the selected job's provenance. Check both artifact
+hashes and sizes, inventory their published members, and inspect the MIT
+licence metadata. Exercise the selected artifacts in isolated environments.
+Keep the independent review, historical compatibility results and consumer
+trial tied to the release revision and tested bytes.
+
+Publish the selected wheel and sdist with `SHA256SUMS` and the release
+receipt. Download both release assets and compare with the selected hashes.
+Install from the downloaded bytes and repeat the consumer check. Publication
+and source-owner mathematical acceptance are separate decisions.
 
 The GitHub Actions [workflow syntax][actions], [push and pull request
-events][events], the selected [checkout][checkout] and [setup-uv][setup-uv]
-inputs, [uv 0.5.7][uv], and Snakemake's [9.20.0 command-line interface][snakemake]
+events][events], the selected [checkout][checkout], [setup-uv][setup-uv]
+and [upload-artifact][upload] inputs, [uv 0.5.7][uv], and Snakemake's
+[9.20.0 command-line interface][snakemake]
 were checked on 5 December 2026. A hosted job qualifies the Ubuntu runner; the
 local recipe qualifies its own host.
 
@@ -63,5 +77,6 @@ local recipe qualifies its own host.
 [events]: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
 [checkout]: https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/action.yml
 [setup-uv]: https://github.com/astral-sh/setup-uv/blob/36300bab3f61b84e19f32b6bd26b7897f3c7e951/action.yml
+[upload]: https://github.com/actions/upload-artifact/blob/ea165f8d65b6e75b540449e92b4886f43607fa02/action.yml
 [uv]: https://github.com/astral-sh/uv/blob/0.5.7/docs/guides/integration/github.md
 [snakemake]: https://snakemake.readthedocs.io/en/v9.20.0/executing/cli.html
