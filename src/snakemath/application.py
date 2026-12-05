@@ -6,7 +6,7 @@ import sqlite3
 import stat
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 import yaml
 
@@ -35,6 +35,7 @@ from .packet import (
 
 
 PACKET_RECORDS = ("packet.json", "research.json", "plan.json", "assessment.json")
+JOURNAL_TIMEOUT = 15
 
 
 class CampaignLoader(yaml.SafeLoader):
@@ -335,7 +336,7 @@ def journal(c: Campaign, path: Path, event: Event | None = None) -> tuple[Event,
         return history
 
     return journal_records(
-        c, path, validate, asdict(event) if event is not None else None
+        c, path, validate, (asdict(event),) if event is not None else ()
     )
 
 
@@ -347,33 +348,47 @@ def _legacy_events(history: tuple[Event, ...]) -> tuple[Event, ...]:
     )
 
 
-def journal_records[T](
-    c: Campaign,
-    path: Path,
-    validate: Callable[[list[dict[str, Any]]], T],
-    event: dict[str, Any] | None = None,
-) -> T:
-    if not path.exists() and event is None:
-        if not path.is_symlink():
-            return validate([])
-    for candidate in (
-        path,
-        *(
-            path.with_name(path.name + suffix)
-            for suffix in ("-journal", "-wal", "-shm")
-        ),
-    ):
+def journal_sidecars(path: Path) -> tuple[Path, ...]:
+    return tuple(path.with_name(path.name + s) for s in ("-journal", "-wal", "-shm"))
+
+
+def check_journal_files(path: Path) -> None:
+    for candidate in (path, *journal_sidecars(path)):
         try:
             metadata = candidate.lstat()
         except FileNotFoundError:
             continue
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+        if not stat.S_ISREG(metadata.st_mode):
             raise ValueError("journal and SQLite sidecars must be unaliased files")
-    uri = path.absolute().as_uri() + ("?mode=ro" if event is None else "?mode=rwc")
-    conn = sqlite3.connect(uri, uri=True, timeout=15)
+        if metadata.st_nlink != 1:
+            if candidate != path:
+                raise ValueError("journal and SQLite sidecars must be unaliased files")
+            # A completed journal restore may leave its known staging link.
+            read_local(path.parent.resolve(strict=True), path.name)
+
+
+def journal_records[T](
+    c: Campaign,
+    path: Path,
+    validate: Callable[[list[dict[str, Any]]], T],
+    entries: Sequence[dict[str, Any]] = (),
+    *,
+    require_existing: bool = False,
+) -> T:
+    if (
+        not path.exists()
+        and not path.is_symlink()
+        and not entries
+        and not require_existing
+    ):
+        return validate([])
+    check_journal_files(path)
+    mode = "rw" if require_existing else "rwc" if entries else "ro"
+    uri = path.absolute().as_uri() + f"?mode={mode}"
+    conn = sqlite3.connect(uri, uri=True, timeout=JOURNAL_TIMEOUT)
     try:
         conn.execute("PRAGMA trusted_schema=OFF")
-        conn.execute("BEGIN IMMEDIATE" if event is not None else "BEGIN")
+        conn.execute("BEGIN IMMEDIATE" if entries else "BEGIN")
         expected_schema = {
             "campaign": "CREATE TABLE campaign (selection TEXT PRIMARY KEY)",
             "events": "CREATE TABLE events (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, payload BLOB NOT NULL)",
@@ -383,7 +398,7 @@ def journal_records[T](
         )
         if not objects:
             # An interrupted or rejected first transaction is logically an empty journal.
-            if event is None:
+            if not entries:
                 return validate([])
             for stmt in expected_schema.values():
                 conn.execute(stmt)
@@ -401,17 +416,23 @@ def journal_records[T](
                 raise ValueError("journal event identity mismatch")
             history.append(parsed)
         # bools and ints compare equal in Python but have different wire types.
-        new = event is not None and not any(
-            prior["event_id"] == event["event_id"] and encode(prior) == encode(event)
-            for prior in history
-        )
-        if new and event is not None:
-            history.append(event)
+        known = {row["event_id"]: row for row in history} if entries else {}
+        additions = []
+        for entry in entries:
+            identity = entry["event_id"]
+            payload = encode(entry)
+            if identity in known:
+                if encode(known[identity]) != payload:
+                    raise ValueError("event id already describes different content")
+                continue
+            known[identity] = entry
+            additions.append((identity, payload))
+            history.append(entry)
         result = validate(history)
-        if new and event is not None:
-            conn.execute(
+        if additions:
+            conn.executemany(
                 "INSERT INTO events(id,payload) VALUES (?,?)",
-                (event["event_id"], encode(event)),
+                additions,
             )
         conn.commit()
         return result

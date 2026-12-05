@@ -642,7 +642,47 @@ def journal(
     if entry is not None:
         for name, size, expected in c.members:
             checked_member(c.root, name, size, expected)
-    return app.journal_records(c, path, lambda rows: validate_history(c, rows), entry)
+    return app.journal_records(
+        c,
+        path,
+        lambda rows: validate_history(c, rows),
+        (entry,) if entry is not None else (),
+    )
+
+
+def retain_submissions(
+    c: app.Campaign, path: Path, submissions: Iterable[bytes]
+) -> Snapshot:
+    """Recover producer returns for original attempts in one transaction."""
+    app.selected_files(c)
+    state = app.journal_records(
+        c, path, lambda rows: validate_history(c, rows), require_existing=True
+    )
+    reservations = {e.attempt: e for e in state.events if e.action == "reserve"}
+    retained = dict(state.returned)
+    entries = []
+    for raw in submissions:
+        result = decode(raw)
+        if not isinstance(result, dict):
+            raise ValueError("expected a research return")
+        attempt = token(result.get("attempt"))
+        if attempt not in reservations:
+            raise ValueError("recovery requires an original reserved attempt")
+        if attempt in retained:
+            if encode(retained[attempt]) != encode(result):
+                raise ValueError("existing attempt retains different return bytes")
+            continue
+        reserve = reservations[attempt]
+        event = replace(
+            reserve, event_id=f"{attempt}/retained", action="retained", seconds=0
+        )
+        entries.append({**asdict(event), "return": result})
+        retained[attempt] = result
+    if not entries:
+        return state
+    return app.journal_records(
+        c, path, lambda rows: validate_history(c, rows), entries, require_existing=True
+    )
 
 
 def planned(c: app.Campaign, state: Snapshot) -> dict[str, Any]:
