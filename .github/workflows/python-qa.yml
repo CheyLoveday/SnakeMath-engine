@@ -36,7 +36,7 @@ jobs:
           uv build --python .venv/bin/python --out-dir "$RUNNER_TEMP/dist"
           uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/dist/snakemath-*.whl
           uv pip check --python .venv/bin/python
-          sha256sum "$RUNNER_TEMP"/dist/snakemath-*.{whl,tar.gz}
+          (cd "$RUNNER_TEMP/dist" && sha256sum snakemath-*.{whl,tar.gz} | tee SHA256SUMS)
       - name: Check source lint and types
         run: |
           .venv/bin/ruff check src tests scripts
@@ -60,3 +60,23 @@ jobs:
             uv pip check --python "$env_path/bin/python"
             "$env_path/bin/python" -I scripts/release_smoke.py "$RUNNER_TEMP/consumer-$kind"
           done
+      - name: Record distribution provenance
+        run: |
+          {
+            git rev-parse HEAD
+            sha256sum uv.lock
+            uv --version
+            .venv/bin/python --version
+          } > "$RUNNER_TEMP/dist/build-provenance.txt"
+      - name: Retain qualified distributions and test results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: snakemath-${{ matrix.python }}-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/dist/snakemath-*.whl
+            ${{ runner.temp }}/dist/snakemath-*.tar.gz
+            ${{ runner.temp }}/dist/SHA256SUMS
+            ${{ runner.temp }}/dist/build-provenance.txt
+            ${{ runner.temp }}/tests.xml

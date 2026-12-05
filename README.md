@@ -69,11 +69,13 @@ The live journal records the replacement and preserves the earlier checkpoint. T
 
 This repository is the maintained source for the generic engine, the public
 packet format, and the test suite. Research projects can install a pinned engine
-release and supply their own data and integrations. The development version is
-`0.1.0a2`. The published `v0.1.0a1` tag continues to identify the first release.
+release and supply their own data and integrations. See the [changelog](CHANGELOG.md)
+for the scope of `0.1.0a2` and the original `0.1.0a1` release.
 
 [Public engine qualification](.github/workflows/python-qa.yml) covers Python
 3.12 and 3.13. It builds the wheel and source distribution, runs the full suite
 against the wheel outside the checkout, and tests fresh consumer installs of
-both artifacts. [Local release checks](docs/release-checks.md) give the
+both artifacts. Each passing job retains its qualified distributions, checksums,
+source and lock provenance, and JUnit results for seven days.
+[Local release checks](docs/release-checks.md) give the
 corresponding commands and publication requirements.
