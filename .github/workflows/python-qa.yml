@@ -71,7 +71,7 @@ jobs:
       - name: Retain qualified distributions and test results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: snakemath-${{ matrix.python }}-${{ github.sha }}
+          name: snakemath-${{ matrix.python }}-${{ github.sha }}-${{ github.run_attempt }}
           if-no-files-found: error
           retention-days: 7
           path: |
