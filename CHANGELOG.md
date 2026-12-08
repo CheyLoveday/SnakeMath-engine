@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0a4
+
+- Capture draft evidence, prepare exact proof maps, bind reviews and choose
+  the next obligation with the opt-in `work` commands.
+- Preserve distinct witnesses in decisions and report claims introduced
+  since the earlier checkpoint.
+- Export, verify and import a focused research finding with exact bytes and
+  scope-bound reviews.
+- Provide a reusable research kickoff prompt and preparation guide.
+
 ## 0.1.0a3
 
 - Document the public research workflow and provide the `run-snakemath` agent

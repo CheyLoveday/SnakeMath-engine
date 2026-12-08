@@ -14,7 +14,7 @@ python3 -m venv .venv
 Install the experimental release wheel with the workflow extra.
 
 ```sh
-python -m pip install 'snakemath[workflow] @ https://github.com/CheyLoveday/SnakeMath-engine/releases/download/v0.1.0a3/snakemath-0.1.0a3-py3-none-any.whl'
+python -m pip install 'snakemath[workflow] @ https://github.com/CheyLoveday/SnakeMath-engine/releases/download/v0.1.0a4/snakemath-0.1.0a4-py3-none-any.whl'
 snakemath --version
 snakemath workflows
 ```
@@ -26,7 +26,7 @@ install from that directory.
 
 ```sh
 python -m pip install --no-index --find-links /path/to/wheelhouse \
-  'snakemath[workflow]==0.1.0a3'
+  'snakemath[workflow]==0.1.0a4'
 ```
 
 Install the base wheel when using `validate`, `plan`, `assess`, or packet
