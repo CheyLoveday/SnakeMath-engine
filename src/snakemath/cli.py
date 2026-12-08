@@ -16,7 +16,7 @@ from . import application as app
 from . import frontier
 from . import journal
 from . import rounds
-from . import workflow
+from . import work, workflow
 from .core.wire import decode, encode, record, sha256
 from .packet import publish_new, read_local
 
@@ -42,6 +42,11 @@ def _parser() -> argparse.ArgumentParser:
         "--authority", type=Path, help="selected local allocation directory"
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    work.configure(
+        commands.add_parser(
+            "work", help="capture, prepare and review research findings"
+        )
+    )
     commands.add_parser(
         "workflows", help="list installed Snakemake workflows, commands and outputs"
     )
@@ -189,6 +194,8 @@ def _selected_history(c: app.Campaign, args: argparse.Namespace) -> Any:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
+    if args.command == "work":
+        return work.run(args)
     if args.command == "workflows":
         return workflow.catalogue()
     if args.command == "run":

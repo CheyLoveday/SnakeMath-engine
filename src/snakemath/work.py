@@ -1,0 +1,564 @@
+"""Authoring and provenance for the opt-in research workflow."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from . import application as app, frontier, rounds
+from .core.graph import Derivation, Fact, assess
+from .core.wire import array, decode, digest, encode, natural, record, sha256, token
+from .packet import publish_new, read_local
+
+
+@dataclass(frozen=True, slots=True)
+class Store:
+    root: Path
+
+    def put(self, kind: str, data: bytes) -> str:
+        key = sha256(data)
+        self.root.mkdir(parents=True, exist_ok=True)
+        publish_new(self.root / f"{kind}-{key}", data, sync_directory=True)
+        return key
+
+    def get(self, kind: str, key: object) -> bytes:
+        name = f"{kind}-{digest(key)}"
+        data = read_local(self.root.resolve(strict=True), name)
+        if sha256(data) != key:
+            raise ValueError(f"changed work store member: {name}")
+        return data
+
+    def save(self, kind: str, row: dict[str, Any]) -> dict[str, Any]:
+        return {"id": self.put(kind, encode(row)), **row}
+
+    def capture(self, path: Path, source: str) -> dict[str, Any]:
+        origin = token(source)
+        data = rounds.selected(path)
+        return self.save(
+            "capture",
+            {
+                "schema": "snakemath/work-capture-v1",
+                "source": origin,
+                "name": path.name,
+                "artifact_sha256": self.put("blob", data),
+                "bytes": len(data),
+            },
+        )
+
+    def captured(self, key: object) -> tuple[dict[str, Any], bytes]:
+        row = record(
+            decode(self.get("capture", key)),
+            "schema",
+            "source",
+            "name",
+            "artifact_sha256",
+            "bytes",
+        )
+        if row["schema"] != "snakemath/work-capture-v1":
+            raise ValueError("unsupported capture receipt")
+        token(row["source"])
+        token(row["name"])
+        data = self.get("blob", row["artifact_sha256"])
+        if natural(row["bytes"]) != len(data):
+            raise ValueError("captured artifact length differs")
+        return row, data
+
+
+@dataclass(frozen=True, slots=True)
+class ProofMap:
+    claims: tuple[tuple[str, Fact], ...]
+    routes: tuple[Derivation, ...]
+    artifacts: dict[str, tuple[dict[str, Any], bytes]]
+    bindings: dict[str, tuple[str, str]]
+
+
+def _fact(claims: dict[str, Fact], raw: object) -> Fact:
+    row = record(raw, "claim", "witness")
+    return replace(claims[token(row["claim"])], witness=row["witness"])
+
+
+def proof_map(store: Store, raw: object) -> ProofMap:
+    row = record(raw, "schema", "claims", "routes")
+    if row["schema"] != "snakemath/work-map-v1":
+        raise ValueError("unsupported work proof map")
+    claims = []
+    for entry in array(row["claims"]):
+        claim = record(entry, "lane", "claim", "statement", "scope")
+        revision = sha256(token(claim["statement"]).encode())
+        claims.append(
+            (token(claim["lane"]), Fact(claim["claim"], revision, claim["scope"]))
+        )
+    facts = {fact.claim: fact for _, fact in claims}
+    if not claims or len(facts) != len(claims) or len(dict(claims)) != len(claims):
+        raise ValueError("require distinct claim and lane identities")
+
+    routes = {}
+    captures = {}
+    bindings = {}
+    for entry in array(row["routes"]):
+        item = record(
+            entry, "conclusion", "premises", "joins", "kind", "capture", "root_reason"
+        )
+        capture = digest(item["capture"])
+        if capture not in captures:
+            captures[capture] = store.captured(capture)
+        receipt, _ = captures[capture]
+        premises = tuple(_fact(facts, p) for p in array(item["premises"]))
+        if premises:
+            if item["root_reason"] is not None:
+                raise ValueError("only premise-free roots have a root reason")
+        else:
+            token(item["root_reason"])
+        route = Derivation(
+            _fact(facts, item["conclusion"]),
+            premises,
+            tuple(tuple(natural(i) for i in array(g)) for g in array(item["joins"])),
+            item["kind"],
+            receipt["artifact_sha256"],
+        )
+        if route.identity in routes:
+            raise ValueError("duplicate proof map derivation")
+        routes[route.identity] = route
+        bindings[route.identity] = (sha256(encode(item)), capture)
+    return ProofMap(tuple(claims), tuple(routes.values()), captures, bindings)
+
+
+def prepare(store: Store, raw: dict[str, Any]) -> dict[str, Any]:
+    proof = proof_map(store, raw)
+    assessed = assess(
+        {fact.claim: (fact.revision, fact.scope) for _, fact in proof.claims},
+        proof.routes,
+        frozenset(),
+    )
+    return {
+        **store.save("map", raw),
+        "derivations": {route.identity: asdict(route) for route in proof.routes},
+        "blocked": dict(assessed.blocked),
+    }
+
+
+def _review(proof: ProofMap, raw: object) -> dict[str, Any]:
+    row = record(
+        raw,
+        "decision",
+        "basis",
+        "reviewer",
+        "method",
+        "prior_visibility",
+        "findings",
+        "limits",
+        "derivations",
+    )
+    for field in ("reviewer", "method", "prior_visibility", "findings", "limits"):
+        token(row[field])
+    if row["basis"] not in ("INDEPENDENT_REVIEW", "INDEPENDENT_CHECK", "SELF_REVIEW"):
+        raise ValueError("unknown review basis")
+    ids = [digest(key) for key in array(row["derivations"])]
+    if len(set(ids)) != len(ids) or set(ids) - {r.identity for r in proof.routes}:
+        raise ValueError(
+            "review must select distinct derivations from the prepared map"
+        )
+    if row["decision"] == "QUALIFIED":
+        if not ids or row["basis"] == "SELF_REVIEW":
+            raise ValueError(
+                "qualification requires independent review of selected derivations"
+            )
+        reasons = dict(
+            assess(
+                {fact.claim: (fact.revision, fact.scope) for _, fact in proof.claims},
+                proof.routes,
+                frozenset(ids),
+            ).blocked
+        )
+        for key in ids:
+            if reasons.get(key) in ("INCOMPATIBLE_WITNESSES", "FINITE_COVERAGE_ONLY"):
+                raise ValueError(f"cannot qualify {key}: {reasons[key]}")
+    elif row["decision"] != "REJECTED" or ids:
+        raise ValueError(
+            "expected a qualified review or a rejection without derivations"
+        )
+    return row
+
+
+def read_map(store: Store, key: str) -> ProofMap:
+    return proof_map(store, decode(store.get("map", key)))
+
+
+def _reviewed(store: Store, keys: list[str]) -> set[tuple[str, str]]:
+    supported: set[tuple[str, str]] = set()
+    for key in keys:
+        saved = record(decode(store.get("review", key)), "schema", "map", "review")
+        if saved["schema"] != "snakemath/work-review-v1":
+            raise ValueError("unsupported work review receipt")
+        original = read_map(store, saved["map"])
+        verdict = _review(original, saved["review"])
+        supported.update(
+            (key, original.bindings[key][0]) for key in verdict["derivations"]
+        )
+    return supported
+
+
+def _standalone(
+    proof: ProofMap,
+    reviewed: set[tuple[str, str]],
+    selection: list[str],
+    target: str,
+) -> dict[str, Any]:
+    claims = {fact.claim: fact for _, fact in proof.claims}
+    if target not in claims:
+        raise ValueError(f"unknown closure target: {target}")
+    eligible = {
+        key
+        for key, (identity, _) in proof.bindings.items()
+        if (key, identity) in reviewed
+    }
+    admitted = frozenset(digest(key) for key in selection)
+    if admitted - eligible:
+        raise ValueError(
+            "admission must select currently declared and reviewed derivations"
+        )
+    result = assess(
+        {name: (f.revision, f.scope) for name, f in claims.items()},
+        proof.routes,
+        admitted,
+    )
+    return {
+        **frontier.proof_frontier(
+            claims[target],
+            proof.routes,
+            {
+                "supported": result.supported,
+                "blocked": dict(result.blocked),
+                "evidence": {},
+            },
+            frozenset(),
+        ),
+        "disposition": "GROUNDED" if claims[target] in result.closed else "OPEN",
+        "cards": [],
+        "claims": [
+            {"lane": lane, **asdict(f), "grounded": f in result.closed}
+            for lane, f in proof.claims
+        ],
+        "remaining_budget": None,
+        "admitted": sorted(admitted),
+    }
+
+
+def _delta(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    def states(row: dict[str, Any]) -> dict[str, str]:
+        return {
+            **dict.fromkeys(row["stale_routes"], "STALE_OR_UNKNOWN_CLAIM"),
+            **{key: route["status"] for key, route in row["routes"].items()},
+        }
+
+    prior, current = states(before), states(after)
+    old_claims = {row["claim"]: row for row in before["claims"]}
+    new_claims = {row["claim"]: row for row in after["claims"]}
+    fields = ("revision", "scope", "grounded", "disposition")
+
+    def claim_state(row: dict[str, Any]) -> dict[str, Any]:
+        return {field: row[field] for field in fields if field in row}
+
+    claim_changes = {
+        key: {
+            "before": claim_state(old_claims.get(key, {})),
+            "after": claim_state(new_claims.get(key, {})),
+        }
+        for key in sorted(old_claims.keys() | new_claims.keys())
+        if claim_state(old_claims.get(key, {})) != claim_state(new_claims.get(key, {}))
+    }
+    return {
+        "disposition": {"before": before["disposition"], "after": after["disposition"]},
+        "claims": claim_changes,
+        "routes": {
+            key: {"before": prior.get(key), "after": current.get(key)}
+            for key in sorted(prior.keys() | current.keys())
+            if prior.get(key) != current.get(key)
+        },
+    }
+
+
+def _governed(
+    args: argparse.Namespace, checkpoint: Path | None
+) -> tuple[app.Campaign, rounds.Snapshot]:
+    campaign = app.load_campaign(args.mathfile)
+    if campaign.research is None:
+        raise ValueError("select a governed campaign Mathfile")
+    rounds.verify_source(campaign)
+    state = (
+        rounds.checkpoint_snapshot(campaign, checkpoint)
+        if checkpoint is not None
+        else rounds.journal(campaign, rounds.authority_path(campaign, args.authority))
+    )
+    return campaign, state
+
+
+def _handoff(
+    args: argparse.Namespace,
+    proof: ProofMap,
+    receipt: dict[str, Any],
+) -> dict[str, Any]:
+    if args.card is None or args.return_template is None:
+        raise ValueError("governed handoff requires --card and --return-template")
+    campaign, state = _governed(args, None)
+    card = next(
+        (c for c in rounds.selected_cards(campaign, state) if c.id == args.card), None
+    )
+    if card is None:
+        raise ValueError(f"unknown research card: {args.card}")
+    template = decode(rounds.selected(args.return_template))
+    if not isinstance(template, dict) or "derivations" in template:
+        raise ValueError("expected a native return template without derivations")
+    plan = rounds.planned(campaign, state)
+    card_sha = next(c["card_sha256"] for c in plan["cards"] if c["id"] == card.id)
+    for key, value in (
+        ("campaign_sha256", campaign.identity),
+        ("card_sha256", card_sha),
+    ):
+        if key in template and template[key] != value:
+            raise ValueError(f"return template selects a different {key}")
+        template[key] = value
+    verdict = receipt["review"]
+    selected = set(verdict["derivations"])
+    routes = [route for route in proof.routes if route.identity in selected]
+    captures = {
+        key: proof.artifacts[key]
+        for key in {proof.bindings[r.identity][1] for r in routes}
+    }
+    artifacts = template.get("artifacts", {})
+    if not isinstance(artifacts, dict):
+        raise ValueError("return template artifacts must be a mapping")
+    additions = {
+        f"work-capture-{key}": data.decode("utf-8")
+        for key, (_, data) in captures.items()
+    }
+    additions["work-provenance.json"] = encode(
+        {
+            "review": receipt,
+            "captures": {key: row for key, (row, _) in captures.items()},
+        }
+    ).decode("ascii")
+    if additions.keys() & artifacts.keys():
+        raise ValueError("return template uses reserved work artifact names")
+    returned = encode(
+        {
+            **template,
+            "artifacts": {**artifacts, **additions},
+            "derivations": [asdict(route) for route in routes],
+        }
+    )
+    review = encode(
+        {
+            "return_sha256": sha256(returned),
+            **{
+                key: verdict[key]
+                for key in ("decision", "basis", "reviewer", "findings", "derivations")
+            },
+        }
+    )
+    rounds.preflight(campaign, state, [(card, returned, review)])
+    # A final receipt is the publication boundary for the two independently verified files.
+    root = args.handoff
+    for directory, data in (("returns", returned), ("reviews", review)):
+        folder = root / directory
+        folder.mkdir(parents=True, exist_ok=True)
+        publish_new(folder / f"{card.id}.json", data, sync_directory=True)
+    result = {
+        "schema": "snakemath/work-handoff-v1",
+        "campaign_sha256": campaign.identity,
+        "card": card.id,
+        "round": card.round,
+        "return_sha256": sha256(returned),
+        "review_sha256": sha256(review),
+    }
+    publish_new(root / f"{card.id}.handoff.json", encode(result), sync_directory=True)
+    return {
+        **result,
+        "directory": str(root.resolve()),
+        "preflight_checkpoint_sha256": plan["checkpoint_sha256"],
+    }
+
+
+def next_work(args: argparse.Namespace, store: Store) -> dict[str, Any]:
+    before = None
+    before_selection = None
+    if args.prepared is not None:
+        if (
+            args.admissions
+            or args.before_admissions
+            or args.checkpoint
+            or args.authority
+        ):
+            raise ValueError(
+                "standalone selection uses --prepared, --review and --admit"
+            )
+        reviewed = _reviewed(store, args.review)
+        current = _standalone(
+            read_map(store, args.prepared), reviewed, args.admit, args.target
+        )
+        selection = {
+            "prepared": args.prepared,
+            "reviews": sorted(set(args.review)),
+            "admitted": current["admitted"],
+        }
+        if args.before:
+            before = _standalone(
+                read_map(store, args.before), reviewed, args.before_admit, args.target
+            )
+            before_selection = {
+                **selection,
+                "prepared": args.before,
+                "admitted": before["admitted"],
+            }
+        elif args.before_admit:
+            raise ValueError("--before-admit requires a before map")
+    else:
+        if (
+            args.review
+            or args.admit
+            or args.before_admit
+            or (args.before_admissions and not args.before)
+        ):
+            raise ValueError(
+                "governed selection uses --admissions with an optional before checkpoint"
+            )
+        campaign, state = _governed(args, args.checkpoint)
+        current = frontier.report(
+            campaign, state, app.policy(campaign, args.admissions), args.target
+        )
+        selection = {
+            "checkpoint": current["checkpoint_sha256"],
+            "admissions": current["admission_policy_sha256"],
+        }
+        if args.before:
+            earlier = rounds.checkpoint_snapshot(campaign, Path(args.before))
+            policy = app.policy(campaign, args.before_admissions or args.admissions)
+            before = frontier.report(campaign, earlier, policy, args.target)
+            before_selection = {
+                "checkpoint": before["checkpoint_sha256"],
+                "admissions": before["admission_policy_sha256"],
+            }
+
+    hypotheses = {key: store.captured(key)[0] for key in sorted(set(args.hypothesis))}
+    open_claims = {f["claim"]: f for f in current["open_leaves"]}
+    if current["disposition"] not in ("GROUNDED", "REFUTED"):
+        claims = {row["claim"]: row for row in current["claims"]}
+        for route in current["stale_routes"].values():
+            for premise in route["premises"]:
+                active = claims.get(premise["claim"])
+                if (
+                    active is not None
+                    and not active["grounded"]
+                    and active.get("disposition") != "REFUTED"
+                ):
+                    open_claims[active["claim"]] = {
+                        name: active[name]
+                        for name in ("claim", "revision", "scope", "witness")
+                    }
+        target = current["target"]
+        open_claims.setdefault(target["claim"], target)
+    relevant_lanes = {
+        row["lane"]: row["claim"]
+        for row in current["claims"]
+        if row["claim"] in open_claims
+    }
+    cards = [
+        {**card, "addresses": open_claims[relevant_lanes[card["obligation"]]]}
+        for card in current["cards"]
+        if card["obligation"] in relevant_lanes and card["stop_reason"] is None
+    ]
+    decision = None
+    if args.choose is not None:
+        if args.reason is None:
+            raise ValueError("--choose requires --reason")
+        if args.choose != "stop" and args.choose not in {
+            card["id"] for card in cards
+        } | (set(open_claims) if args.prepared is not None else set()):
+            raise ValueError(
+                "choose an available card or standalone obligation, or stop"
+            )
+        decision = store.save(
+            "decision",
+            {
+                "schema": "snakemath/work-decision-v1",
+                "selection": selection,
+                "target": args.target,
+                "choice": args.choose,
+                "reason": token(args.reason),
+                "hypotheses": sorted(hypotheses),
+            },
+        )
+    elif args.reason is not None:
+        raise ValueError("--reason requires --choose")
+    return {
+        "schema": "snakemath/work-next-v1",
+        "selection": selection,
+        "frontier": current,
+        "before_selection": before_selection,
+        "changes": None if before is None else _delta(before, current),
+        "obligations": list(open_claims.values()),
+        "suggested_cards": cards,
+        "draft_hypotheses": hypotheses,
+        "decision": decision,
+    }
+
+
+def configure(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--store", type=Path, default=Path(".snakemath-work"))
+    actions = parser.add_subparsers(dest="work_operation", required=True)
+    capture = actions.add_parser("capture", help="retain exact bytes and source")
+    capture.add_argument("file", type=Path)
+    capture.add_argument("--source", required=True)
+    actions.add_parser("prepare", help="inspect and retain a proof map").add_argument(
+        "map", type=Path
+    )
+    review = actions.add_parser("review", help="bind a verdict to a prepared proof map")
+    review.add_argument("prepared")
+    review.add_argument("--verdict", required=True, type=Path)
+    review.add_argument("--handoff", type=Path)
+    review.add_argument("--card")
+    review.add_argument("--return-template", type=Path)
+    follow = actions.add_parser(
+        "next", help="inspect the frontier and choose a next obligation"
+    )
+    follow.add_argument("--target", required=True)
+    follow.add_argument("--prepared")
+    follow.add_argument("--review", action="append", default=[])
+    follow.add_argument("--admit", action="append", default=[])
+    follow.add_argument("--admissions", type=Path)
+    follow.add_argument("--checkpoint", type=Path)
+    follow.add_argument("--before")
+    follow.add_argument("--before-admit", action="append", default=[])
+    follow.add_argument("--before-admissions", type=Path)
+    follow.add_argument("--hypothesis", action="append", default=[])
+    follow.add_argument("--choose")
+    follow.add_argument("--reason")
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    store = Store(args.store)
+    if args.work_operation == "capture":
+        return store.capture(args.file, args.source)
+    if args.work_operation == "prepare":
+        return prepare(store, decode(rounds.selected(args.map)))
+    if args.work_operation == "review":
+        if args.handoff is None and (
+            args.card is not None or args.return_template is not None
+        ):
+            raise ValueError("governed review options require --handoff")
+        proof = read_map(store, args.prepared)
+        review = _review(proof, decode(rounds.selected(args.verdict)))
+        receipt = store.save(
+            "review",
+            {
+                "schema": "snakemath/work-review-v1",
+                "map": args.prepared,
+                "review": review,
+            },
+        )
+        if args.handoff is not None:
+            return {**receipt, "handoff": _handoff(args, proof, receipt)}
+        return receipt
+    return next_work(args, store)

@@ -899,7 +899,7 @@ wheels = [
 
 [[package]]
 name = "snakemath"
-version = "0.1.0a3"
+version = "0.1.0a4.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },

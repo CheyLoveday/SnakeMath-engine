@@ -73,6 +73,8 @@ The generated proposal has this complete shape. The helper fills the three diges
 The live journal records the replacement and preserves the earlier checkpoint. The new statement begins open and requires evidence for the extended interval. A subsequent change must select the latest checkpoint and active statement revision.
 
 
+For the development candidate, see the [opt-in research workflow](docs/work.md).
+
 ## Engine development and release checks
 
 This repository is the maintained source for the generic engine, the public

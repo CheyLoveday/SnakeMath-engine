@@ -1,0 +1,141 @@
+# Work from a finding to the next research decision
+
+Run `snakemath work` in a scratch folder to capture a finding before setting up
+a campaign. It stores exact local files and writes JSON to stdout. The default
+store is `.snakemath-work` in the current folder. Set `work --store PATH` when
+switching folders or sharing the same local receipts across entry paths.
+
+## Capture and prepare
+
+```sh
+snakemath work capture observation.txt --source 'source file and exact revision'
+snakemath work prepare map.json
+```
+
+Capture returns an `id` for the receipt and an `artifact_sha256` for the bytes.
+Copy the whole store when moving receipts. The artifact is stored at
+`blob-ARTIFACT_SHA256`. The receipt binds the asserted source, original name,
+byte count and digest. Keep source identity and collection limits in the source
+field or in an accompanying captured record. Keep private evidence in its
+selected custody location.
+
+A minimal `map.json` for an independently checkable input uses this shape.
+Replace `RECEIPT_ID` with the capture's `id`.
+
+```json
+{
+  "schema": "snakemath/work-map-v1",
+  "claims": [
+    {
+      "lane": "sum",
+      "claim": "example/sum",
+      "scope": "finite",
+      "statement": "The integer sum of 2 and 3 is 5."
+    }
+  ],
+  "routes": [
+    {
+      "conclusion": {"claim": "example/sum", "witness": null},
+      "premises": [],
+      "joins": [],
+      "kind": "finite_check",
+      "capture": "RECEIPT_ID",
+      "root_reason": "Direct calculation on the declared input."
+    }
+  ]
+}
+```
+
+Use the exact statement, with its domain, guards and source identity when
+these determine applicability. Its SHA-256 is the claim revision. Use
+`reviewed_argument` for an ordinary proof that may itself rely on independently
+grounded finite evidence. Add a route for each alternative. Each route's
+premises are jointly required. A join such as `[[1, 2]]` requires the exact
+same witness in the first and second premises. Position 0 is the conclusion.
+Use `null` for the root reason on a route with premises. Compare the generated
+dependencies against the actual argument, especially for a proposed root.
+
+## Review and inspect
+
+Keep the prepared map ID and exact derivation IDs from `prepare`. An independent
+reviewer checks those routes, their captured bytes, and the correspondence of
+the statements, premises and witnesses. Write an explicit verdict.
+
+```json
+{
+  "decision": "QUALIFIED",
+  "basis": "INDEPENDENT_CHECK",
+  "reviewer": "reviewer identity",
+  "method": "Recomputed the declared sum directly.",
+  "prior_visibility": "Saw the proposed inference and input.",
+  "findings": "The integer result matched.",
+  "limits": "One pair of integers.",
+  "derivations": ["DERIVATION_ID"]
+}
+```
+
+Use `INDEPENDENT_REVIEW` for a review of an argument. Record `REJECTED` with an
+empty derivation list when the evidence fails the stated check. A receipt records
+the reviewer's stated basis. The selected policy and reviewer establish what
+authority it carries.
+
+```sh
+snakemath work review PREPARED_ID --verdict verdict.json
+snakemath work next --prepared PREPARED_ID --review REVIEW_ID \
+  --admit DERIVATION_ID --target example/sum
+```
+
+Repeat `--review` and `--admit` to select multiple receipts and routes. To compare
+with a prior selection, add `--before PREPARED_ID` and any `--before-admit`
+arguments for the earlier state. Old review receipts can accompany a new map.
+A route whose exact inference or authoring record changed needs fresh review.
+Remove an admission from the current selection to see the effect of withdrawal.
+Use `--hypothesis CAPTURE_ID` to carry an unreviewed observation into the next
+decision. Use `--choose CLAIM --reason 'reason'` to record a standalone
+obligation, or choose `stop`.
+
+## Use the same finding in a governed campaign
+
+Select a card with the existing campaign plan. If the finding introduces a new
+claim, use `extend` with the prior qualified return and current checkpoint. Use
+`revise` for a correction to an existing claim. The map's exact statements and
+scopes must match the card's campaign context.
+
+Use a native [research return](attack-cards.md) as the template, leaving out
+`derivations`. Supply the attempt, return kind, scope, residual, exceptions,
+stop reason, and observed fields. The handoff fills the selected campaign and
+card identities, derives the selected routes, and includes the exact reviewed
+UTF-8 evidence and provenance. Binary captures can inform planning or supply
+provenance for a separately captured UTF-8 checker result. The governed return
+contract takes UTF-8 evidence.
+
+```sh
+snakemath -m Mathfile.yaml --authority authority work review PREPARED_ID \
+  --verdict verdict.json --card CARD --return-template return.json --handoff handoff
+snakemath -m Mathfile.yaml --authority authority run --round ROUND \
+  --submissions handoff/returns --reviews handoff/reviews
+snakemath -m Mathfile.yaml --authority authority work next \
+  --target OWNER/CLAIM --admissions admissions.json
+```
+
+A handoff preflights against the current campaign and publishes a
+`CARD.handoff.json` receipt after both files are written. On interruption, retry
+the same inputs and directory. Use a fresh directory for different selected
+bytes. Apply the existing round command with all its selected card pairs.
+For adaptive children, use the existing `run --advance` path. The native
+journal rechecks eligibility and budget when the round runs. The same
+admission policy selects the derivations for `frontier` and `work next`.
+Add `--checkpoint` for historical analysis, or `--before CHECKPOINT` and
+`--before-admissions POLICY` to compare with a different baseline. Use
+`--choose CARD --reason 'reason'` to record a choice among available cards.
+The decision records the exact selection and does not dispatch research.
+
+## Optional card briefs
+
+| Brief | Prompt for the card |
+| --- | --- |
+| Discovery | Give the exact question, source guards, budget, intended use and stop condition. Capture unexpected lemmas and exceptions. |
+| Interface | Give the exact producer and consumer statements and their source pins. Identify the bridge and its unmet prerequisites. |
+| Direct | Give the reachable claim, established premises and proof endpoint. Record the residual if a load-bearing step stays open. |
+| Verify | Give the frozen inference, evidence, checks and adverse examples. Record exact scope and observed failures. |
+| Integrate | Give the receiving revision, accepted inputs and required owner or formal assurance. Record correspondence and replay limits. |

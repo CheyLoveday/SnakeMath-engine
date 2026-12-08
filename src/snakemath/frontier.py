@@ -43,37 +43,21 @@ def _custom_findings(
     return findings
 
 
-def report(
-    campaign: app.Campaign,
-    snapshot: rounds.Snapshot,
-    admissions: frozenset[str],
-    target: str,
+def proof_frontier(
+    target: Fact,
+    derivations: tuple[Derivation, ...],
+    assessed: dict[str, Any],
+    refuted: frozenset[str],
 ) -> dict[str, Any]:
-    active = snapshot.with_reviewed_routes(campaign)
-    claims = {fact.claim: fact for _, fact in active.targets}
-    if target not in claims:
-        raise ValueError(f"unknown closure target: {target}")
-    assessed = app.assessment(active, admissions, reviewed=snapshot.reviewed)
-    app.research_dispositions(
-        active,
-        assessed,
-        rounds.qualified_returns(snapshot),
-        rounds.refutation_revisions(campaign, snapshot),
-    )
     supported = set(assessed["supported"])
     blocked = assessed["blocked"]
-    claim_status = {row["lane"]: row["disposition"] for row in assessed["claims"]}
-    lanes = {fact.claim: lane for lane, fact in active.targets}
-    refuted = {
-        claim for claim, lane in lanes.items() if claim_status[lane] == "REFUTED"
-    }
-    active_routes = {route.identity: route for route in active.routes}
+    active_routes = {route.identity: route for route in derivations}
     closed = {active_routes[key].conclusion for key in supported}
     by_conclusion: dict[Fact, list[tuple[str, Derivation]]] = defaultdict(list)
     for key, route in sorted(active_routes.items()):
         by_conclusion[route.conclusion].append((key, route))
 
-    pending = [claims[target]]
+    pending = [target]
     visited: set[Fact] = set()
     routes = {}
     open_leaves = []
@@ -110,20 +94,9 @@ def report(
         if fact not in closed and not needs_premises and fact.claim not in refuted:
             open_leaves.append(asdict(fact))
 
-    plan = rounds.planned(campaign, snapshot)
-    attempt_states = {row["identity"]: row["state"] for row in plan["attempts"]}
     relevant_claims = {fact.claim for fact in visited}
     return {
-        "schema": "snakemath/frontier-v1",
-        "campaign_sha256": campaign.identity,
-        "checkpoint_sha256": plan["checkpoint_sha256"],
-        "admission_policy_sha256": assessed["admission_policy_sha256"],
-        "target": asdict(claims[target]),
-        "disposition": claim_status[lanes[target]],
-        "claims": [
-            dict(row, **asdict(fact))
-            for row, (_, fact) in zip(assessed["claims"], active.targets, strict=True)
-        ],
+        "target": asdict(target),
         "routes": routes,
         "stale_routes": {
             key: asdict(route)
@@ -132,6 +105,45 @@ def report(
             and route.conclusion.claim in relevant_claims
         },
         "open_leaves": open_leaves,
+    }
+
+
+def report(
+    campaign: app.Campaign,
+    snapshot: rounds.Snapshot,
+    admissions: frozenset[str],
+    target: str,
+) -> dict[str, Any]:
+    active = snapshot.with_reviewed_routes(campaign)
+    claims = {fact.claim: fact for _, fact in active.targets}
+    if target not in claims:
+        raise ValueError(f"unknown closure target: {target}")
+    assessed = app.assessment(active, admissions, reviewed=snapshot.reviewed)
+    app.research_dispositions(
+        active,
+        assessed,
+        rounds.qualified_returns(snapshot),
+        rounds.refutation_revisions(campaign, snapshot),
+    )
+    claim_status = {row["lane"]: row["disposition"] for row in assessed["claims"]}
+    refuted = frozenset(
+        fact.claim for lane, fact in active.targets if claim_status[lane] == "REFUTED"
+    )
+    lanes = {fact.claim: lane for lane, fact in active.targets}
+    proof = proof_frontier(claims[target], active.routes, assessed, refuted)
+    plan = rounds.planned(campaign, snapshot)
+    attempt_states = {row["identity"]: row["state"] for row in plan["attempts"]}
+    return {
+        "schema": "snakemath/frontier-v1",
+        "campaign_sha256": campaign.identity,
+        "checkpoint_sha256": plan["checkpoint_sha256"],
+        "admission_policy_sha256": assessed["admission_policy_sha256"],
+        **proof,
+        "disposition": claim_status[lanes[target]],
+        "claims": [
+            dict(row, **asdict(fact))
+            for row, (_, fact) in zip(assessed["claims"], active.targets, strict=True)
+        ],
         "remaining_budget": {
             "attempts": campaign.budget.total_attempts - len(plan["attempts"]),
             "seconds": campaign.budget.total_seconds
