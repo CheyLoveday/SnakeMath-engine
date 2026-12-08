@@ -139,3 +139,52 @@ The decision records the exact selection and does not dispatch research.
 | Direct | Give the reachable claim, established premises and proof endpoint. Record the residual if a load-bearing step stays open. |
 | Verify | Give the frozen inference, evidence, checks and adverse examples. Record exact scope and observed failures. |
 | Integrate | Give the receiving revision, accepted inputs and required owner or formal assurance. Record correspondence and replay limits. |
+
+## Choose an exact obligation
+
+`next` lists a stable fact selector for each claim, revision, scope and
+witness. In standalone work, use the selector with `--choose`. A claim
+name still works when it identifies one obligation. In a campaign, use
+`--choose CARD --obligation SELECTOR` to record one exact fact among
+the card's matches. Use `work decision DECISION_ID` to read a saved choice.
+Comparing a target with an earlier map or checkpoint now reports when the
+target was introduced and shows its first observed disposition separately.
+
+## Move one selected finding
+
+An individual proof route can depend on two different witness observations.
+For the modular example, retain the observations at residues 1 and 3 with
+`capture`. A claim that needs a common witness requires an exact same-witness
+join. Inspect the map and keep the joint requirement open until the bounded
+check covers all four classes. Retain the two individual observations and the
+result of the joint check with their original scopes.
+
+Select the exact derivations shown by `prepare`. List each with
+`--derivation`. Use `--capture` for an additional observation, including raw
+binary evidence or a draft with no derivations. Select the review receipts
+you intend to share.
+
+```sh
+snakemath work export --preview --prepared MAP_ID --target OWNER/CLAIM \
+  --derivation ROUTE_ID --capture CAPTURE_ID --review REVIEW_ID
+snakemath work export finding.zip --prepared MAP_ID --target OWNER/CLAIM \
+  --derivation ROUTE_ID --capture CAPTURE_ID --review REVIEW_ID
+```
+
+Check the preview's selected records and its artifact names, sources and
+sizes. Retain the exported SHA-256 separately. A review bound to the complete
+exported map travels with its exact bytes. A review from a broader map is
+represented by its receipt digest and original map digest. For a reviewable
+export, import the focused draft, review that map, and export again with the
+new receipt. The receiving side selects any admissions separately.
+
+```sh
+snakemath work verify finding.zip --sha256 DIGEST
+snakemath work import finding.zip --sha256 DIGEST
+snakemath work next --prepared IMPORTED_MAP_ID --target OWNER/CLAIM
+```
+
+Run these in the receiving folder or select its `--store`. Verification
+checks the independent digest, exact inventory and complete replay inputs.
+Import makes the prepared map selectable after verifying its dependencies.
+Repeat the same import after an interruption.

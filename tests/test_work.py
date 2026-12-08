@@ -367,3 +367,354 @@ def test_governed_handoff_review_and_native_adaptive_followup(governed, tmp_path
         route_id,
     )
     assert standalone["frontier"]["disposition"] == actual["frontier"]["disposition"]
+
+
+def test_exact_obligations_and_introduced_standalone_target(tmp_path):
+    mathfile = tmp_path / "unused.yaml"
+    note = tmp_path / "note.txt"
+    note.write_text("Two distinct instances of the same premise.")
+    captured = answer(mathfile, "work", "capture", note, "--source", "fixture")["id"]
+    claims = [claim("premise", "The exact premise.")]
+    raw = {"schema": "snakemath/work-map-v1", "claims": claims, "routes": []}
+    before = answer(mathfile, "work", "prepare", write(tmp_path / "before", raw))
+    joint = route(captured, "test/target", "test/premise", "test/premise")
+    a, b = joint["premises"]
+    a["witness"], b["witness"] = "A", "B"
+    support = route(captured, "test/premise")
+    support["conclusion"]["witness"] = "A"
+    raw["routes"] = [joint, support]
+    claims.append(claim("target", "Both instances are needed."))
+    after = answer(mathfile, "work", "prepare", write(tmp_path / "after", raw))
+    base = ("work", "next", "--prepared", after["id"], "--target", "test/target")
+    result = answer(mathfile, *base, "--before", before["id"])
+    assert result["changes"]["introduced"]
+    assert result["changes"]["disposition"] == {"before": None, "after": "OPEN"}
+    assert result["before_selection"]["prepared"] == before["id"]
+    choices = {
+        row["witness"]: row
+        for row in result["obligations"]
+        if row["claim"] == "test/premise"
+    }
+    assert set(choices) == {"A", "B"}
+    for choice in choices.values():
+        result = answer(
+            mathfile, *base, "--choose", choice["selector"], "--reason", "Verify."
+        )
+        assert result["decision"]["obligation"] == choice
+    ambiguous = cli(mathfile, *base, "--choose", "test/premise", "--reason", "Verify.")
+    assert ambiguous.returncode and all(
+        o["selector"].encode() in ambiguous.stderr for o in choices.values()
+    )
+    old = Store(tmp_path / ".snakemath-work").save(
+        "decision",
+        {
+            "schema": "snakemath/work-decision-v1",
+            "choice": "test/premise",
+            "selection": {},
+            "target": "test/target",
+            "reason": "Verify.",
+            "hypotheses": [],
+        },
+    )
+    assert answer(mathfile, "work", "decision", old["id"]) == old
+    review = answer(
+        mathfile,
+        "work",
+        "review",
+        after["id"],
+        "--verdict",
+        write(tmp_path / "review", verdict(after["derivations"])),
+    )
+    ids = [arg for key in after["derivations"] for arg in ("--admit", key)]
+    resolved = answer(mathfile, *base, "--review", review["id"], *ids)
+    assert [
+        o["witness"] for o in resolved["obligations"] if o["claim"] == "test/premise"
+    ] == ["B"]
+    joint["premises"].reverse()
+    reordered = answer(mathfile, "work", "prepare", write(tmp_path / "reordered", raw))
+    again = answer(
+        mathfile,
+        "work",
+        "next",
+        "--target",
+        "test/target",
+        "--prepared",
+        reordered["id"],
+    )
+    assert {
+        o["selector"] for o in again["obligations"] if o["claim"] == "test/premise"
+    } == {o["selector"] for o in choices.values()}
+
+
+def test_portable_finding_is_self_contained_and_preserves_review_scope(tmp_path):
+    from zipfile import ZipFile
+
+    from snakemath.packet import zip_bytes
+
+    here, there = tmp_path / "here", tmp_path / "there"
+    here.mkdir()
+    there.mkdir()
+    first, second = here / "unused.yaml", there / "unused.yaml"
+
+    def capture(name, data):
+        path = here / name
+        path.write_bytes(data)
+        return answer(first, "work", "capture", path, "--source", "fixture")["id"]
+
+    binary = capture("binary", b"\x00\xff")
+    support = capture("proof", b"two competing routes")
+    sentinel = capture("sentinel", b"private unrelated")
+    raw = {
+        "schema": "snakemath/work-map-v1",
+        "claims": [
+            claim("target", "Compare two routes."),
+            claim("A", "First premise."),
+            claim("B", "Second premise."),
+            claim("extra", "Unrelated claim."),
+        ],
+        "routes": [
+            route(support, "test/target", "test/A"),
+            route(support, "test/target", "test/B"),
+            route(sentinel, "test/extra"),
+        ],
+    }
+    broad = answer(first, "work", "prepare", write(here / "broad", raw))
+    broad_review = answer(
+        first,
+        "work",
+        "review",
+        broad["id"],
+        "--verdict",
+        write(here / "broad-review", verdict(broad["derivations"])),
+    )
+    selected = [
+        key
+        for key, row in broad["derivations"].items()
+        if row["conclusion"]["claim"] == "test/target"
+    ]
+    args = (
+        "--target",
+        "test/target",
+        "--capture",
+        binary,
+        *[arg for key in selected for arg in ("--derivation", key)],
+    )
+    draft_zip = here / "draft.zip"
+    preview = answer(
+        first,
+        "work",
+        "export",
+        "--preview",
+        "--prepared",
+        broad["id"],
+        "--review",
+        broad_review["id"],
+        *args,
+    )
+    assert preview["reviews"] == [] and preview["historical_reviews"] == [
+        {"map": broad["id"], "review": broad_review["id"]}
+    ]
+    assert (
+        answer(
+            first,
+            "work",
+            "export",
+            draft_zip,
+            "--prepared",
+            broad["id"],
+            "--review",
+            broad_review["id"],
+            *args,
+        )
+        == preview
+    )
+    answer(first, "work", "import", draft_zip, "--sha256", preview["sha256"])
+    reviewed = answer(
+        first,
+        "work",
+        "review",
+        preview["prepared"],
+        "--verdict",
+        write(here / "review", verdict(selected[:1])),
+    )
+    rejected = answer(
+        first,
+        "work",
+        "review",
+        preview["prepared"],
+        "--verdict",
+        write(here / "rejected", verdict([], "REJECTED")),
+    )
+    archive = there / "finding.zip"
+    published = answer(
+        first,
+        "work",
+        "export",
+        archive,
+        "--prepared",
+        preview["prepared"],
+        "--review",
+        reviewed["id"],
+        "--review",
+        rejected["id"],
+        *args,
+    )
+    assert set(published["reviews"]) == {reviewed["id"], rejected["id"]}
+    options = ("--sha256", published["sha256"])
+    assert answer(second, "work", "verify", archive, *options) == published
+    assert not (there / ".snakemath-work").exists()
+    assert answer(second, "work", "import", archive, *options) == published
+    assert answer(second, "work", "import", archive, *options) == published
+    selection = (
+        "work",
+        "next",
+        "--target",
+        "test/target",
+        "--prepared",
+        published["prepared"],
+        "--review",
+        reviewed["id"],
+        "--admit",
+        selected[0],
+    )
+    assert answer(first, *selection) == answer(second, *selection)
+    assert not list((there / ".snakemath-work").glob(f"*{sentinel}*"))
+    with ZipFile(archive) as bundle:
+        members = {name: bundle.read(name) for name in bundle.namelist()}
+    assert b"private unrelated" not in members.values()
+    assert b"\x00\xff" in members.values()
+    blob = f"blob-{sha256(b'two competing routes')}"
+    for change in (
+        {key: value for key, value in members.items() if key != blob},
+        members | {blob: b"tampered"},
+        members | {f"blob-{sha256(b'added')}": b"added"},
+    ):
+        bad = there / "bad.zip"
+        payload = zip_bytes(change)
+        bad.write_bytes(payload)
+        failure = cli(second, "work", "import", bad, "--sha256", sha256(payload))
+        assert failure.returncode
+
+
+def test_governed_witness_card_and_introduced_target(governed, tmp_path):
+    from dataclasses import asdict, replace
+
+    from snakemath import rounds
+    from test_campaign_extensions import submission
+
+    original, authority, proof = governed
+    path = original.root / original.mathfile
+    cfg = decode(path.read_bytes())
+    cfg["budget"].update(total_attempts=3, total_seconds=30)
+    source = {key: value for key, value in cfg["claims"][0].items() if key != "lane"}
+    target = {"claim": "test/combined", "scope": "finite", "revision": sha256(b"Both.")}
+    cfg["claims"].append({"lane": "combined", **target})
+    cfg["derivations"].append(
+        {
+            "conclusion": {**target, "witness": None},
+            "premises": [{**source, "witness": witness} for witness in ("A", "B")],
+            "joins": [],
+            "kind": "reviewed_argument",
+            "evidence": sha256(b"Both."),
+        }
+    )
+    write(path, cfg)
+    campaign = app.load_campaign(path)
+    base = ("--authority", authority)
+    choices = answer(path, *base, "work", "next", "--target", "test/combined")
+    card = next(card for card in choices["suggested_cards"] if card["id"] == "right")
+    assert {row["witness"] for row in card["addresses"]} == {"A", "B"}
+    selected = card["addresses"][1]
+    saved = answer(
+        path,
+        *base,
+        "work",
+        "next",
+        "--target",
+        "test/combined",
+        "--choose",
+        "right",
+        "--obligation",
+        selected["selector"],
+        "--reason",
+        "Verify.",
+    )
+    assert saved["decision"]["obligation"] == selected
+
+    journal = rounds.authority_path(campaign, authority)
+    state = rounds.journal(campaign, journal)
+    left, right = rounds.cards(campaign)
+    raw, review = submission(campaign, state, left, proof)
+    parent = rounds.complete_card(campaign, journal, left, raw, review)
+    checkpoint = rounds.checkpoint(campaign, parent)
+    earlier = write(tmp_path / "checkpoint", checkpoint)
+    card = replace(
+        right,
+        id="extra",
+        round="extended",
+        obligation="extra",
+        conclusions=("extra",),
+        inputs=(sha256(raw),),
+    )
+    proposal = write(
+        tmp_path / "extended",
+        {
+            "schema": "snakemath/campaign-extension-v1",
+            "campaign_sha256": campaign.identity,
+            "checkpoint_sha256": sha256(encode(checkpoint)),
+            "claims": [claim("extra", "New finite declaration.", "finite")],
+            "cards": [asdict(card)],
+        },
+    )
+    answer(path, *base, "extend", "--proposal", proposal)
+    result = answer(
+        path, *base, "work", "next", "--target", "test/extra", "--before", earlier
+    )
+    assert result["changes"]["introduced"] and result["before_selection"][
+        "checkpoint"
+    ] == sha256(encode(checkpoint))
+    assert result["changes"]["disposition"] == {"before": None, "after": "OPEN"}
+    assert cli(
+        path, *base, "work", "next", "--target", "test/absent", "--before", earlier
+    ).returncode
+    foreign = write(tmp_path / "foreign", {**checkpoint, "campaign_sha256": "0" * 64})
+    assert cli(
+        path, *base, "work", "next", "--target", "test/extra", "--before", foreign
+    ).returncode
+
+
+def test_packet_retry_after_interruption(tmp_path, monkeypatch):
+    from snakemath.work_packet import export, receive
+
+    sender = Store(tmp_path / "sender")
+    receiver = Store(tmp_path / "recipient")
+    binary = tmp_path / "binary"
+    binary.write_bytes(b"\x00")
+    captured = sender.capture(binary, "fixture")
+    prepared = sender.save(
+        "map",
+        {
+            "schema": "snakemath/work-map-v1",
+            "claims": [claim("open", "Draft claim.")],
+            "routes": [],
+        },
+    )
+    archive = tmp_path / "packet"
+    packet = export(
+        sender, archive, prepared["id"], "test/open", [], [captured["id"]], []
+    )
+    put = Store.put
+
+    def interrupted(store, kind, data):
+        if store == receiver and kind == "map":
+            raise OSError("interrupted before map publication")
+        return put(store, kind, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "put", interrupted)
+        with pytest.raises(OSError, match="interrupted"):
+            receive(archive, packet["sha256"], receiver)
+    assert not list(receiver.root.glob("map-*"))
+    assert receiver.captured(captured["id"])[1] == b"\x00"
+    assert receive(archive, packet["sha256"], receiver) == packet
+    assert receiver.get("map", prepared["id"]) == sender.get("map", prepared["id"])

@@ -139,7 +139,7 @@ def prepare(store: Store, raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _review(proof: ProofMap, raw: object) -> dict[str, Any]:
+def validate_review(proof: ProofMap, raw: object) -> dict[str, Any]:
     row = record(
         raw,
         "decision",
@@ -193,7 +193,7 @@ def _reviewed(store: Store, keys: list[str]) -> set[tuple[str, str]]:
         if saved["schema"] != "snakemath/work-review-v1":
             raise ValueError("unsupported work review receipt")
         original = read_map(store, saved["map"])
-        verdict = _review(original, saved["review"])
+        verdict = validate_review(original, saved["review"])
         supported.update(
             (key, original.bindings[key][0]) for key in verdict["derivations"]
         )
@@ -205,9 +205,11 @@ def _standalone(
     reviewed: set[tuple[str, str]],
     selection: list[str],
     target: str,
+    *,
+    allow_missing: bool = False,
 ) -> dict[str, Any]:
     claims = {fact.claim: fact for _, fact in proof.claims}
-    if target not in claims:
+    if target not in claims and not allow_missing:
         raise ValueError(f"unknown closure target: {target}")
     eligible = {
         key
@@ -224,18 +226,37 @@ def _standalone(
         proof.routes,
         admitted,
     )
-    return {
-        **frontier.proof_frontier(
+    report = (
+        frontier.proof_frontier(
             claims[target],
             proof.routes,
             {
                 "supported": result.supported,
                 "blocked": dict(result.blocked),
-                "evidence": {},
+                "evidence": {
+                    r.identity: {
+                        "sha256": r.evidence,
+                        "available": True,
+                        "reviewed": r.identity in eligible,
+                        "admitted": r.identity in admitted,
+                    }
+                    for r in proof.routes
+                },
             },
             frozenset(),
+        )
+        if target in claims
+        else {"target": None, "routes": {}, "stale_routes": {}, "open_leaves": []}
+    )
+    return {
+        **report,
+        "disposition": (
+            None
+            if target not in claims
+            else "GROUNDED"
+            if claims[target] in result.closed
+            else "OPEN"
         ),
-        "disposition": "GROUNDED" if claims[target] in result.closed else "OPEN",
         "cards": [],
         "claims": [
             {"lane": lane, **asdict(f), "grounded": f in result.closed}
@@ -243,6 +264,7 @@ def _standalone(
         ],
         "remaining_budget": None,
         "admitted": sorted(admitted),
+        "grounded_facts": [asdict(fact) for fact in result.closed],
     }
 
 
@@ -270,6 +292,7 @@ def _delta(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
         if claim_state(old_claims.get(key, {})) != claim_state(new_claims.get(key, {}))
     }
     return {
+        "introduced": before["target"] is None,
         "disposition": {"before": before["disposition"], "after": after["disposition"]},
         "claims": claim_changes,
         "routes": {
@@ -405,7 +428,11 @@ def next_work(args: argparse.Namespace, store: Store) -> dict[str, Any]:
         }
         if args.before:
             before = _standalone(
-                read_map(store, args.before), reviewed, args.before_admit, args.target
+                read_map(store, args.before),
+                reviewed,
+                args.before_admit,
+                args.target,
+                allow_missing=True,
             )
             before_selection = {
                 **selection,
@@ -426,7 +453,11 @@ def next_work(args: argparse.Namespace, store: Store) -> dict[str, Any]:
             )
         campaign, state = _governed(args, args.checkpoint)
         current = frontier.report(
-            campaign, state, app.policy(campaign, args.admissions), args.target
+            campaign,
+            state,
+            app.policy(campaign, args.admissions),
+            args.target,
+            include_grounded=True,
         )
         selection = {
             "checkpoint": current["checkpoint_sha256"],
@@ -435,70 +466,109 @@ def next_work(args: argparse.Namespace, store: Store) -> dict[str, Any]:
         if args.before:
             earlier = rounds.checkpoint_snapshot(campaign, Path(args.before))
             policy = app.policy(campaign, args.before_admissions or args.admissions)
-            before = frontier.report(campaign, earlier, policy, args.target)
+            before = frontier.report(
+                campaign, earlier, policy, args.target, allow_missing=True
+            )
             before_selection = {
                 "checkpoint": before["checkpoint_sha256"],
                 "admissions": before["admission_policy_sha256"],
             }
 
     hypotheses = {key: store.captured(key)[0] for key in sorted(set(args.hypothesis))}
-    open_claims = {f["claim"]: f for f in current["open_leaves"]}
+    grounded = {Fact(**row) for row in current.pop("grounded_facts")}
+    facts = {Fact(**row) for row in current["open_leaves"]}
     if current["disposition"] not in ("GROUNDED", "REFUTED"):
         claims = {row["claim"]: row for row in current["claims"]}
         for route in current["stale_routes"].values():
             for premise in route["premises"]:
                 active = claims.get(premise["claim"])
-                if (
-                    active is not None
-                    and not active["grounded"]
-                    and active.get("disposition") != "REFUTED"
-                ):
-                    open_claims[active["claim"]] = {
-                        name: active[name]
-                        for name in ("claim", "revision", "scope", "witness")
-                    }
-        target = current["target"]
-        open_claims.setdefault(target["claim"], target)
-    relevant_lanes = {
-        row["lane"]: row["claim"]
+                if active is not None and active.get("disposition") != "REFUTED":
+                    fact = Fact(
+                        active["claim"],
+                        active["revision"],
+                        active["scope"],
+                        premise["witness"],
+                    )
+                    if fact not in grounded:
+                        facts.add(fact)
+        target = Fact(**current["target"])
+        if not any(fact.claim == target.claim for fact in facts):
+            facts.add(target)
+
+    obligations = {}
+    by_claim: dict[str, list[dict[str, Any]]] = {}
+    for fact in sorted(facts, key=lambda fact: encode(asdict(fact))):
+        row = asdict(fact)
+        selector = "fact:" + sha256(encode(row))
+        obligation = {"selector": selector, **row}
+        obligations[selector] = obligation
+        by_claim.setdefault(fact.claim, []).append(obligation)
+    by_lane = {
+        row["lane"]: by_claim[row["claim"]]
         for row in current["claims"]
-        if row["claim"] in open_claims
+        if row["claim"] in by_claim
     }
     cards = [
-        {**card, "addresses": open_claims[relevant_lanes[card["obligation"]]]}
+        {**card, "addresses": by_lane[card["obligation"]]}
         for card in current["cards"]
-        if card["obligation"] in relevant_lanes and card["stop_reason"] is None
+        if card["obligation"] in by_lane and card["stop_reason"] is None
     ]
     decision = None
     if args.choose is not None:
         if args.reason is None:
             raise ValueError("--choose requires --reason")
-        if args.choose != "stop" and args.choose not in {
-            card["id"] for card in cards
-        } | (set(open_claims) if args.prepared is not None else set()):
-            raise ValueError(
-                "choose an available card or standalone obligation, or stop"
-            )
+        chosen = None
+        card = next((card for card in cards if card["id"] == args.choose), None)
+        if args.choose == "stop":
+            if args.obligation is not None:
+                raise ValueError("stop cannot select an obligation")
+        elif card is not None:
+            matches = card["addresses"]
+            if args.obligation is not None:
+                chosen = next(
+                    (o for o in matches if o["selector"] == args.obligation), None
+                )
+                if chosen is None:
+                    raise ValueError(
+                        "--obligation must select an exact fact addressed by the card"
+                    )
+            elif len(matches) == 1:
+                chosen = matches[0]
+        elif args.prepared is not None and args.obligation is None:
+            chosen = obligations.get(args.choose)
+            if chosen is None:
+                matches = by_claim.get(args.choose, [])
+                if len(matches) > 1:
+                    raise ValueError(
+                        "ambiguous obligation; choose one of: "
+                        + ", ".join(o["selector"] for o in matches)
+                    )
+                chosen = matches[0] if matches else None
+            if chosen is None:
+                raise ValueError("choose an available standalone obligation or stop")
+        else:
+            raise ValueError("choose an available card or stop")
         decision = store.save(
             "decision",
             {
-                "schema": "snakemath/work-decision-v1",
+                "schema": "snakemath/work-decision-v2",
                 "selection": selection,
                 "target": args.target,
                 "choice": args.choose,
+                "obligation": chosen,
                 "reason": token(args.reason),
                 "hypotheses": sorted(hypotheses),
             },
         )
-    elif args.reason is not None:
-        raise ValueError("--reason requires --choose")
+    elif args.reason is not None or args.obligation is not None:
+        raise ValueError("--reason and --obligation require --choose")
     return {
-        "schema": "snakemath/work-next-v1",
+        "schema": "snakemath/work-next-v2",
         "selection": selection,
         "frontier": current,
         "before_selection": before_selection,
         "changes": None if before is None else _delta(before, current),
-        "obligations": list(open_claims.values()),
+        "obligations": list(obligations.values()),
         "suggested_cards": cards,
         "draft_hypotheses": hypotheses,
         "decision": decision,
@@ -534,11 +604,56 @@ def configure(parser: argparse.ArgumentParser) -> None:
     follow.add_argument("--before-admissions", type=Path)
     follow.add_argument("--hypothesis", action="append", default=[])
     follow.add_argument("--choose")
+    follow.add_argument("--obligation", help="exact fact selector for the chosen card")
     follow.add_argument("--reason")
+
+    export = actions.add_parser("export", help="export one selected finding")
+    export.add_argument("archive", type=Path, nargs="?")
+    export.add_argument("--preview", action="store_true")
+    export.add_argument("--prepared", required=True)
+    export.add_argument("--target", required=True)
+    for flag in ("--derivation", "--capture", "--review"):
+        export.add_argument(flag, action="append", default=[])
+    for action in ("verify", "import"):
+        packet = actions.add_parser(
+            action, help=f"{action} one finding against its digest"
+        )
+        packet.add_argument("archive", type=Path)
+        packet.add_argument("--sha256", required=True)
+    decision = actions.add_parser("decision", help="read a recorded next-step decision")
+    decision.add_argument("id")
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     store = Store(args.store)
+    if args.work_operation in ("export", "verify", "import"):
+        from . import work_packet
+
+        if args.work_operation == "export":
+            if (args.archive is None) == (not args.preview):
+                raise ValueError("select an archive path or --preview")
+            return work_packet.export(
+                store,
+                args.archive,
+                args.prepared,
+                args.target,
+                args.derivation,
+                args.capture,
+                args.review,
+            )
+        return work_packet.receive(
+            args.archive,
+            args.sha256,
+            store if args.work_operation == "import" else None,
+        )
+    if args.work_operation == "decision":
+        row = decode(store.get("decision", args.id))
+        if row.get("schema") not in (
+            "snakemath/work-decision-v1",
+            "snakemath/work-decision-v2",
+        ):
+            raise ValueError("unsupported work decision")
+        return {"id": args.id, **row}
     if args.work_operation == "capture":
         return store.capture(args.file, args.source)
     if args.work_operation == "prepare":
@@ -549,7 +664,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         ):
             raise ValueError("governed review options require --handoff")
         proof = read_map(store, args.prepared)
-        review = _review(proof, decode(rounds.selected(args.verdict)))
+        review = validate_review(proof, decode(rounds.selected(args.verdict)))
         receipt = store.save(
             "review",
             {

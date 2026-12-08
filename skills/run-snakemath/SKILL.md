@@ -1,18 +1,30 @@
 ---
 name: run-snakemath
-description: Run, review or recover a bounded mathematical research campaign with the installed SnakeMath CLI. Use for a selected Mathfile, governed rounds, claim revisions, research frontiers or portable packet verification. Route ordinary task scheduling and standalone proof work through their respective workflows.
+description: Run, review or recover a bounded mathematical research campaign with the installed SnakeMath CLI. Use for a selected Mathfile, governed rounds, claim revisions, exact research frontiers, early capture in the work loop or portable packet verification.
 ---
 
 # Run a SnakeMath campaign
 
-Work from the consumer project with the selected Mathfile. Check
-`snakemath --version` and `snakemath workflows`. The public
-[installation guide](../../docs/installation.md) covers the wheel and
-workflow extra. If this skill was copied into a host, use the matching
-[public SnakeMath-engine checkout](https://github.com/CheyLoveday/SnakeMath-engine/tree/v0.1.0a3)
-for the referenced documentation.
-Place `--mathfile PATH` and `--authority DIR` before the command.
-Use `snakemath init` in an empty directory when asked to start a project.
+Check the actual shell and executable in the current host. Run
+`snakemath --version` and `snakemath workflows`. Probe `snakemath work --help`
+and check `work export --help`, `work verify --help` or `work import --help`
+before relying on those operations. Use the [installation guide](../../docs/installation.md)
+and the source documentation for the observed engine revision.
+
+- **Work loop available.** Retain an early observation with `work capture`.
+  Use `prepare`, `review` and `next` with the exact target and independent
+  evidence. If the packet commands are available, review the export inventory,
+  retain its digest separately and verify before importing into a fresh store.
+  See the [work-loop guide](../../docs/work.md).
+- **Earlier executable.** Use the governed or v1 commands below. Retain a
+  loose observation and its exact source in ordinary files until a campaign
+  can consume it.
+- **Shell or executable unavailable.** Prepare an ordinary-file handoff with
+  the exact claim, source, evidence, witness, review scope and unresolved
+  question. Record native evidence as `NOT_RUN`.
+
+Place `--mathfile PATH` and `--authority DIR` before the command when selecting
+a campaign. Use `snakemath init` in an empty directory when asked to start one.
 
 For a v1 Mathfile, use `validate`, `plan`, and `assess` with the selected
 admissions. Use `run` for an authorized local workflow or `packet verify`

@@ -113,10 +113,13 @@ def report(
     snapshot: rounds.Snapshot,
     admissions: frozenset[str],
     target: str,
+    *,
+    allow_missing: bool = False,
+    include_grounded: bool = False,
 ) -> dict[str, Any]:
     active = snapshot.with_reviewed_routes(campaign)
     claims = {fact.claim: fact for _, fact in active.targets}
-    if target not in claims:
+    if target not in claims and not allow_missing:
         raise ValueError(f"unknown closure target: {target}")
     assessed = app.assessment(active, admissions, reviewed=snapshot.reviewed)
     app.research_dispositions(
@@ -130,7 +133,18 @@ def report(
         fact.claim for lane, fact in active.targets if claim_status[lane] == "REFUTED"
     )
     lanes = {fact.claim: lane for lane, fact in active.targets}
-    proof = proof_frontier(claims[target], active.routes, assessed, refuted)
+    proof = (
+        proof_frontier(claims[target], active.routes, assessed, refuted)
+        if target in claims
+        else {"target": None, "routes": {}, "stale_routes": {}, "open_leaves": []}
+    )
+    if include_grounded:
+        grounded = set(assessed["supported"])
+        proof["grounded_facts"] = [
+            asdict(route.conclusion)
+            for route in active.routes
+            if route.identity in grounded
+        ]
     plan = rounds.planned(campaign, snapshot)
     attempt_states = {row["identity"]: row["state"] for row in plan["attempts"]}
     return {
@@ -139,7 +153,7 @@ def report(
         "checkpoint_sha256": plan["checkpoint_sha256"],
         "admission_policy_sha256": assessed["admission_policy_sha256"],
         **proof,
-        "disposition": claim_status[lanes[target]],
+        "disposition": claim_status[lanes[target]] if target in lanes else None,
         "claims": [
             dict(row, **asdict(fact))
             for row, (_, fact) in zip(assessed["claims"], active.targets, strict=True)
