@@ -293,12 +293,31 @@ def test_governed_handoff_review_and_native_adaptive_followup(governed, tmp_path
     checkpoint = tmp_path / "before.json"
     run("status", "--checkpoint-out", checkpoint)
     handoff = tmp_path / "handoff"
+    selected = decode(template.read_bytes())
+    card_sha = next(
+        row["card_sha256"] for row in run("plan")["cards"] if row["id"] == "left"
+    )
+    review_path = write(tmp_path / "verdict.json", verdict([route_id]))
+
+    def bind(raw):
+        write(
+            review_path,
+            verdict([route_id])
+            | {
+                "handoff": {
+                    "campaign_sha256": c.identity,
+                    "card_sha256": card_sha,
+                    "return_template_sha256": sha256(encode(raw)),
+                }
+            },
+        )
+
     request = (
         "work",
         "review",
         prepared["id"],
         "--verdict",
-        write(tmp_path / "verdict.json", verdict([route_id])),
+        review_path,
         "--handoff",
         handoff,
         "--card",
@@ -306,16 +325,49 @@ def test_governed_handoff_review_and_native_adaptive_followup(governed, tmp_path
         "--return-template",
         template,
     )
-    selected = decode(template.read_bytes())
+    failure = cli(path, "--authority", authority, *request)
+    assert failure.returncode == 1 and b"must bind the exact campaign" in failure.stderr
+    bind(selected)
+    altered = {
+        **selected,
+        "obligations": [
+            {**selected["obligations"][0], "detail": "An unseen adaptive instruction."}
+        ],
+    }
+    write(template, altered)
+    failure = cli(path, "--authority", authority, *request)
+    assert failure.returncode == 1 and b"must bind the exact campaign" in failure.stderr
+
     write(
         template,
-        {**selected, "observed": {"wall_ms": 10001, "native_assurance": "NOT_RUN"}},
+        {
+            **selected,
+            "exceptions": [
+                {
+                    "kind": "target_counterexample",
+                    "claim": "test",
+                    "witness": "unreviewed",
+                    "source_guards": "Unreviewed guard.",
+                    "mechanism": "Unreviewed mechanism.",
+                }
+            ],
+        },
     )
+    failure = cli(path, "--authority", authority, *request)
+    assert failure.returncode == 1 and b"must bind the exact campaign" in failure.stderr
+
+    over_budget = {
+        **selected,
+        "observed": {"wall_ms": 10001, "native_assurance": "NOT_RUN"},
+    }
+    write(template, over_budget)
+    bind(over_budget)
     failure = cli(path, "--authority", authority, *request)
     assert failure.returncode == 1 and b"exceeds its reservation" in failure.stderr
     assert not handoff.exists()
     assert run("status")["recorded_events"] == 0
     write(template, selected)
+    bind(selected)
     response = run(*request)
     assert run(*request) == response
     certificate = decode((handoff / "left.handoff.json").read_bytes())

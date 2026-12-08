@@ -140,6 +140,7 @@ def prepare(store: Store, raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def validate_review(proof: ProofMap, raw: object) -> dict[str, Any]:
+    binding = ("handoff",) if isinstance(raw, dict) and "handoff" in raw else ()
     row = record(
         raw,
         "decision",
@@ -150,7 +151,14 @@ def validate_review(proof: ProofMap, raw: object) -> dict[str, Any]:
         "findings",
         "limits",
         "derivations",
+        *binding,
     )
+    if binding:
+        selected = record(
+            row["handoff"], "campaign_sha256", "card_sha256", "return_template_sha256"
+        )
+        for value in selected.values():
+            digest(value)
     for field in ("reviewer", "method", "prior_visibility", "findings", "limits"):
         token(row[field])
     if row["basis"] not in ("INDEPENDENT_REVIEW", "INDEPENDENT_CHECK", "SELF_REVIEW"):
@@ -336,14 +344,21 @@ def _handoff(
         raise ValueError("expected a native return template without derivations")
     plan = rounds.planned(campaign, state)
     card_sha = next(c["card_sha256"] for c in plan["cards"] if c["id"] == card.id)
-    for key, value in (
-        ("campaign_sha256", campaign.identity),
-        ("card_sha256", card_sha),
-    ):
+    verdict = receipt["review"]
+    expected = {
+        "campaign_sha256": campaign.identity,
+        "card_sha256": card_sha,
+        "return_template_sha256": sha256(encode(template)),
+    }
+    if verdict.get("handoff") != expected:
+        raise ValueError(
+            "governed handoff review must bind the exact campaign, card and return template"
+        )
+    for key in ("campaign_sha256", "card_sha256"):
+        value = expected[key]
         if key in template and template[key] != value:
             raise ValueError(f"return template selects a different {key}")
         template[key] = value
-    verdict = receipt["review"]
     selected = set(verdict["derivations"])
     routes = [route for route in proof.routes if route.identity in selected]
     captures = {

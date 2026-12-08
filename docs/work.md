@@ -101,13 +101,27 @@ claim, use `extend` with the prior qualified return and current checkpoint. Use
 `revise` for a correction to an existing claim. The map's exact statements and
 scopes must match the card's campaign context.
 
-Use a native [research return](attack-cards.md) as the template, leaving out
+Use a native [research return](return-contract.md) as the template, leaving out
 `derivations`. Supply the attempt, return kind, scope, residual, exceptions,
 stop reason, and observed fields. The handoff fills the selected campaign and
 card identities, derives the selected routes, and includes the exact reviewed
 UTF-8 evidence and provenance. Binary captures can inform planning or supply
 provenance for a separately captured UTF-8 checker result. The governed return
 contract takes UTF-8 evidence.
+
+Give the independent reviewer the exact prepared map, selected card and
+complete return template, including any exceptions, findings or adaptive
+obligations. Add a `handoff` object to the verdict with these three fields.
+
+| Field | Selection |
+| --- | --- |
+| `campaign_sha256` | Campaign identity from `plan` |
+| `card_sha256` | Selected card identity from `plan` |
+| `return_template_sha256` | Canonical JSON digest of the input template before handoff adds fields |
+
+Use the [wire conventions](evidence-and-packets.md#wire-conventions) for the
+template digest. A changed template requires a review bound to its new bytes.
+A standalone verdict remains usable for its prepared map.
 
 ```sh
 snakemath -m Mathfile.yaml --authority authority work review PREPARED_ID \
