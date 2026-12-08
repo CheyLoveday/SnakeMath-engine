@@ -1,5 +1,8 @@
 # Agent integration
 
+For a first handoff between agents, fill the kickoff prompt with the exact
+target, source inventory, and authorized starting state. [Research kickoff guide](research-kickoff.md)
+
 Use the installed CLI from a consumer project. The
 [run-snakemath skill](../skills/run-snakemath/SKILL.md) gives a host-neutral
 research workflow. Make that skill and the public source checkout available

@@ -6,7 +6,7 @@ SnakeMath is an experimental, offline Python CLI for bounded mathematical resear
 
 - [Install](docs/installation.md) and run the [parity quickstart](docs/quickstart.md).
 - [Run the benchmarks and two-round research example](docs/benchmarks.md).
-- [Connect an external agent](docs/agent-integration.md) with the [public skill](skills/run-snakemath/SKILL.md).
+- [Prepare a research kickoff](docs/research-kickoff.md) or [connect an external agent](docs/agent-integration.md) with the [public skill](skills/run-snakemath/SKILL.md).
 - [Read the architecture](docs/architecture.md), [mathematical semantics](docs/mathematical-semantics.md), and [interchange contracts](docs/interchange.md).
 - [Recover an interrupted campaign](docs/recovery.md) or [verify a retained packet](docs/evidence-and-packets.md).
 
