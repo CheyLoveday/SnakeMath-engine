@@ -15,7 +15,9 @@ and the source documentation for the observed engine revision.
   Use `prepare`, `review` and `next` with the exact target and independent
   evidence. If the packet commands are available, review the export inventory,
   retain its digest separately and verify before importing into a fresh store.
-  See the [work-loop guide](../../docs/work.md).
+  With v0.1.0a5, a reviewed counterexample or partial result can select an
+  empty derivation list in a governed handoff. Follow the outstanding premises
+  for the selected target. See the [work-loop guide](../../docs/work.md).
 - **Earlier executable.** Use the governed or v1 commands below. Retain a
   loose observation and its exact source in ordinary files until a campaign
   can consume it.

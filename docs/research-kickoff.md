@@ -109,7 +109,7 @@ snakemath --mathfile ./Mathfile.yaml packet verify ./finding.zip \
 Keep the original Mathfile, members, checkpoint, admissions and digest with
 the verified packet. [Packet verification](evidence-and-packets.md)
 
-SnakeMath v0.1.0a4 includes `work capture` for a finding collected before
+SnakeMath v0.1.0a5 includes `work capture` for a finding collected before
 a Mathfile exists. Run `snakemath work --help` on the receiving host to see
 which operations it supports. With a3, use the governed commands above.
 A host without the CLI can return ordinary-file evidence and a runnable

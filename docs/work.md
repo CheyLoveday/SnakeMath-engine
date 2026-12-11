@@ -129,7 +129,7 @@ witness or checked observations, their coverage and any residual in the
 return template. Give the independent reviewer that complete template and
 use `"derivations": []` in the bound verdict. Applying the reviewed round
 records the outcome. A qualified counterexample can refute its claim. A
-partial check leaves its uncovered cases open. On the published a4 CLI,
+partial check leaves its uncovered cases open. When using v0.1.0a4,
 submit these outcomes through the [native return and review](return-contract.md).
 Use the governed checkpoint and campaign packet to replay that outcome.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a5
 
 - Limit `work next` suggestions to outstanding work for the selected target.
 - Support governed handoffs for independently reviewed returns with an empty
