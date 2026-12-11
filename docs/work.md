@@ -123,6 +123,16 @@ Use the [wire conventions](evidence-and-packets.md#wire-conventions) for the
 template digest. A changed template requires a review bound to its new bytes.
 A standalone verdict remains usable for its prepared map.
 
+For a reviewed counterexample, obstruction or partial result that supplies
+no derivation, include the card's exact claim in the prepared map. Put the
+witness or checked observations, their coverage and any residual in the
+return template. Give the independent reviewer that complete template and
+use `"derivations": []` in the bound verdict. Applying the reviewed round
+records the outcome. A qualified counterexample can refute its claim. A
+partial check leaves its uncovered cases open. On the published a4 CLI,
+submit these outcomes through the [native return and review](return-contract.md).
+Use the governed checkpoint and campaign packet to replay that outcome.
+
 ```sh
 snakemath -m Mathfile.yaml --authority authority work review PREPARED_ID \
   --verdict verdict.json --card CARD --return-template return.json --handoff handoff
@@ -163,6 +173,12 @@ name still works when it identifies one obligation. In a campaign, use
 the card's matches. Use `work decision DECISION_ID` to read a saved choice.
 Comparing a target with an earlier map or checkpoint now reports when the
 target was introduced and shows its first observed disposition separately.
+
+For a grounded or refuted target, `next` returns an empty list of obligations.
+For an open target, it follows outstanding premises on routes that can still help. The
+frontier retains alternative routes for inspection, including those whose
+premises have been refuted. To investigate a helper for its own sake, select
+its claim as `--target`.
 
 ## Move one selected finding
 

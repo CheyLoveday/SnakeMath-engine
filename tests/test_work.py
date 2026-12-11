@@ -165,6 +165,263 @@ def test_standalone_withdrawal_revision_and_rejected_capture(tmp_path):
     )
 
 
+def test_next_only_suggests_work_that_can_advance_the_selected_target(tmp_path):
+    path = tmp_path / "unused.yaml"
+    note = tmp_path / "enumeration.txt"
+    note.write_text("The even integers in [0, 3] are 0 and 2.")
+    capture = answer(path, "work", "capture", note, "--source", "enumeration")["id"]
+    claims = [
+        claim("target", "There are exactly two even integers in [0, 3].", "finite"),
+        claim("list", "The list of even integers in [0, 3] is 0 and 2.", "finite"),
+        claim("count", "The list has length two.", "finite"),
+        claim(
+            "alternative", "Pairing adjacent integers gives the same list.", "finite"
+        ),
+    ]
+    routes = [
+        route(capture, "test/target"),
+        route(capture, "test/target", "test/list", "test/count"),
+        route(capture, "test/list"),
+        route(capture, "test/list", "test/alternative"),
+    ]
+    mapping = {"schema": "snakemath/work-map-v1", "claims": claims, "routes": routes}
+    prepared = answer(path, "work", "prepare", write(tmp_path / "map", mapping))
+    roots = {
+        r["conclusion"]["claim"]: key
+        for key, r in prepared["derivations"].items()
+        if not r["premises"]
+    }
+    reviewed = answer(
+        path,
+        "work",
+        "review",
+        prepared["id"],
+        "--verdict",
+        write(tmp_path / "verdict", verdict(roots.values())),
+    )
+    base = (
+        "work",
+        "next",
+        "--target",
+        "test/target",
+        "--prepared",
+        prepared["id"],
+        "--review",
+        reviewed["id"],
+    )
+    open_result = answer(path, *base, "--admit", roots["test/list"])
+    assert {o["claim"] for o in open_result["obligations"]} == {
+        "test/count",
+        "test/target",
+    }
+    assert "test/alternative" in {
+        o["claim"] for o in open_result["frontier"]["open_leaves"]
+    }
+    closed = answer(path, *base, "--admit", roots["test/target"])
+    assert closed["frontier"]["disposition"] == "GROUNDED"
+    assert closed["obligations"] == [] and closed["suggested_cards"] == []
+    denied = cli(
+        path,
+        *base,
+        "--admit",
+        roots["test/target"],
+        "--choose",
+        "test/count",
+        "--reason",
+        "Continue counting.",
+    )
+    assert denied.returncode == 1
+    assert "test/alternative" in {
+        o["claim"] for o in answer(path, *base)["obligations"]
+    }
+
+
+@pytest.fixture
+def parity_outcome_campaign(governed, tmp_path):
+    campaign, authority, _ = governed
+    path = campaign.root / campaign.mathfile
+    cfg = decode(path.read_bytes())
+    statement = "Every integer from 0 through 3 is even."
+    revision = sha256(statement.encode())
+    primary = {"claim": "test/claim", "scope": "finite", "revision": revision}
+    helper = {
+        "claim": "test/helper",
+        "scope": "finite",
+        "revision": sha256(b"Every remainder modulo two on [0, 3] is zero."),
+    }
+    extra = {
+        **helper,
+        "claim": "test/extra",
+        "revision": sha256(b"There are four integers in [0, 3]."),
+    }
+    combined = {
+        **helper,
+        "claim": "test/combined",
+        "revision": sha256(b"There are no odd integers in [0, 3]."),
+    }
+    cfg["claims"] = [
+        dict(primary, lane="test"),
+        dict(helper, lane="helper"),
+        dict(extra, lane="extra"),
+        dict(combined, lane="combined"),
+    ]
+    route_record = cfg["derivations"][0]
+    route_record.update(
+        conclusion=dict(primary, witness=None),
+        premises=[dict(helper, witness=None)],
+        kind="reviewed_argument",
+    )
+    for needs in ((primary, extra, helper), (helper,)):
+        cfg["derivations"].append(
+            {
+                **route_record,
+                "conclusion": dict(combined, witness=None),
+                "premises": [dict(p, witness=None) for p in needs],
+            }
+        )
+    cfg["members"]["source.txt"] = {
+        "bytes": len(statement.encode()),
+        "sha256": revision,
+    }
+    cfg["research"]["source"]["sha256"] = revision
+    cfg["research"]["cards"][1]["round"] = "alternative"
+    cfg["budget"].update(total_attempts=2, total_seconds=20)
+    for card in cfg["research"]["cards"]:
+        card["inputs"] = [revision]
+    (tmp_path / "source.txt").write_text(statement)
+    write(path, cfg)
+    return path, authority, statement
+
+
+@pytest.mark.parametrize("kind", ["counterexample", "residual"])
+def test_governed_handoff_can_review_an_outcome_without_a_proof_route(
+    parity_outcome_campaign, tmp_path, kind
+):
+    path, authority, statement = parity_outcome_campaign
+    base = ("--authority", authority)
+    plan = answer(path, *base, "plan")
+    mapping = {
+        "schema": "snakemath/work-map-v1",
+        "claims": [claim("claim", statement, "finite")],
+        "routes": [],
+    }
+    prepared = answer(path, "work", "prepare", write(tmp_path / "map", mapping))["id"]
+    exception = {
+        "kind": "target_counterexample",
+        "claim": "test",
+        "witness": "1",
+        "source_guards": "0 <= 1 <= 3",
+        "mechanism": "1 has remainder 1 modulo 2.",
+    }
+    template = {
+        "attempt": "first-check",
+        "kind": kind,
+        "scope": "Integers in [0, 3].",
+        "artifacts": {
+            "check.txt": "1 mod 2 = 1" if kind == "counterexample" else "0 mod 2 = 0"
+        },
+        "exceptions": [exception] if kind == "counterexample" else [],
+        "residual": "One falsifier suffices."
+        if kind == "counterexample"
+        else "Indices 1 through 3 remain.",
+        "stop_reason": "Selected check finished.",
+        "observed": {"wall_ms": 0, "native_assurance": "NOT_RUN"},
+    }
+    template_path = write(tmp_path / "template", template)
+    review = verdict([]) | {
+        "handoff": {
+            "campaign_sha256": plan["campaign_sha256"],
+            "card_sha256": plan["cards"][0]["card_sha256"],
+            "return_template_sha256": sha256(encode(template)),
+        }
+    }
+    verdict_path = write(tmp_path / "verdict", review)
+    handoff = tmp_path / "handoff"
+    options = (
+        "--card",
+        "left",
+        "--return-template",
+        template_path,
+        "--handoff",
+        handoff,
+    )
+    request = ("work", "review", prepared, "--verdict", verdict_path)
+    detached = cli(path, *request)
+    assert (
+        detached.returncode == 1 and b"requires a governed handoff" in detached.stderr
+    )
+    write(verdict_path, {**review, "basis": "SELF_REVIEW"})
+    self_review = cli(path, *base, *request, *options)
+    assert self_review.returncode == 1 and b"independent review" in self_review.stderr
+    write(verdict_path, review)
+    write(template_path, {**template, "stop_reason": "Different outcome."})
+    changed = cli(path, *base, *request, *options)
+    assert changed.returncode == 1 and b"must bind the exact campaign" in changed.stderr
+    write(template_path, template)
+    different = {
+        **mapping,
+        "claims": [claim("claim", "Every integer from 0 through 4 is even.", "finite")],
+    }
+    other = answer(path, "work", "prepare", write(tmp_path / "alternative", different))[
+        "id"
+    ]
+    mismatch = cli(
+        path, *base, "work", "review", other, "--verdict", verdict_path, *options
+    )
+    assert mismatch.returncode == 1 and b"exact obligation" in mismatch.stderr
+    assert not list((tmp_path / ".snakemath-work").glob("review-*"))
+    assert (
+        not handoff.exists() and answer(path, *base, "status")["recorded_events"] == 0
+    )
+    receipt = answer(path, *base, *request, *options)
+    assert answer(path, *base, *request, *options) == receipt
+    stored_return = decode((handoff / "returns/left.json").read_bytes())
+    assert stored_return["artifacts"]["check.txt"] == template["artifacts"]["check.txt"]
+    assert stored_return["derivations"] == []
+    pair = (
+        "run",
+        "--round",
+        "test",
+        "--submissions",
+        handoff / "returns",
+        "--reviews",
+        handoff / "reviews",
+    )
+    answer(path, *base, *pair, "--dry-run")
+    assert answer(path, *base, "status")["recorded_events"] == 0
+    answer(path, *base, *pair)
+    seen = answer(path, *base, "work", "next", "--target", "test/claim")
+    assert seen["frontier"]["disposition"] == (
+        "REFUTED" if kind == "counterexample" else "OPEN"
+    )
+    assert seen["frontier"]["claims"][0]["grounded"] is False
+    assert {o["claim"] for o in seen["obligations"]} == (
+        set() if kind == "counterexample" else {"test/claim", "test/helper"}
+    )
+    assert bool(seen["suggested_cards"]) == (kind == "residual")
+    downstream = answer(path, *base, "work", "next", "--target", "test/combined")
+    expected = {"test/combined", "test/helper"}
+    if kind == "residual":
+        expected.add("test/extra")
+    assert {o["claim"] for o in downstream["obligations"]} == expected
+    assert "test/extra" in {p["claim"] for p in downstream["frontier"]["open_leaves"]}
+    alone = answer(
+        path,
+        "work",
+        "next",
+        "--target",
+        "test/claim",
+        "--prepared",
+        prepared,
+        "--review",
+        receipt["id"],
+    )
+    assert (
+        alone["frontier"]["disposition"] == "OPEN"
+        and alone["selection"]["admitted"] == []
+    )
+
+
 @pytest.mark.parametrize("control", ["join", "finite", "missing-root-reason"])
 def test_review_rejects_detectably_invalid_inference(tmp_path, control):
     note = tmp_path / "proof.txt"

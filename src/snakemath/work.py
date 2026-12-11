@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -169,9 +170,9 @@ def validate_review(proof: ProofMap, raw: object) -> dict[str, Any]:
             "review must select distinct derivations from the prepared map"
         )
     if row["decision"] == "QUALIFIED":
-        if not ids or row["basis"] == "SELF_REVIEW":
+        if row["basis"] == "SELF_REVIEW" or (not ids and not binding):
             raise ValueError(
-                "qualification requires independent review of selected derivations"
+                "qualification requires independent review of selected derivations or a bound governed return"
             )
         reasons = dict(
             assess(
@@ -328,8 +329,9 @@ def _governed(
 
 def _handoff(
     args: argparse.Namespace,
+    store: Store,
     proof: ProofMap,
-    receipt: dict[str, Any],
+    review_record: dict[str, Any],
 ) -> dict[str, Any]:
     if args.card is None or args.return_template is None:
         raise ValueError("governed handoff requires --card and --return-template")
@@ -344,7 +346,7 @@ def _handoff(
         raise ValueError("expected a native return template without derivations")
     plan = rounds.planned(campaign, state)
     card_sha = next(c["card_sha256"] for c in plan["cards"] if c["id"] == card.id)
-    verdict = receipt["review"]
+    verdict = review_record["review"]
     expected = {
         "campaign_sha256": campaign.identity,
         "card_sha256": card_sha,
@@ -361,6 +363,13 @@ def _handoff(
         template[key] = value
     selected = set(verdict["derivations"])
     routes = [route for route in proof.routes if route.identity in selected]
+    if not routes and verdict["decision"] == "QUALIFIED":
+        binding = state.card_bindings.get(card.id)
+        targets = dict(campaign.targets if binding is None else binding.targets)
+        if targets[card.obligation] not in {fact for _, fact in proof.claims}:
+            raise ValueError(
+                "the prepared map must include the card's exact obligation"
+            )
     captures = {
         key: proof.artifacts[key]
         for key in {proof.bindings[r.identity][1] for r in routes}
@@ -372,6 +381,8 @@ def _handoff(
         f"work-capture-{key}": data.decode("utf-8")
         for key, (_, data) in captures.items()
     }
+    review_bytes = encode(review_record)
+    receipt = {"id": sha256(review_bytes), **review_record}
     additions["work-provenance.json"] = encode(
         {
             "review": receipt,
@@ -397,6 +408,7 @@ def _handoff(
         }
     )
     rounds.preflight(campaign, state, [(card, returned, review)])
+    store.put("review", review_bytes)
     # A final receipt is the publication boundary for the two independently verified files.
     root = args.handoff
     for directory, data in (("returns", returned), ("reviews", review)):
@@ -413,10 +425,62 @@ def _handoff(
     }
     publish_new(root / f"{card.id}.handoff.json", encode(result), sync_directory=True)
     return {
-        **result,
-        "directory": str(root.resolve()),
-        "preflight_checkpoint_sha256": plan["checkpoint_sha256"],
+        **receipt,
+        "handoff": {
+            **result,
+            "directory": str(root.resolve()),
+            "preflight_checkpoint_sha256": plan["checkpoint_sha256"],
+        },
     }
+
+
+def _open_obligations(current: dict[str, Any], grounded: set[Fact]) -> set[Fact]:
+    if current["disposition"] in ("GROUNDED", "REFUTED"):
+        return set()
+    target = Fact(**current["target"])
+    dependencies: dict[Fact, set[Fact]] = defaultdict(set)
+    for route in current["routes"].values():
+        if route["open_premises"] and not route["refuted_premises"]:
+            conclusion = Fact(**route["derivation"]["conclusion"])
+            dependencies[conclusion].update(Fact(**p) for p in route["open_premises"])
+
+    obligations = {target}
+    visited: set[Fact] = set()
+    pending = [target]
+    while pending:
+        fact = pending.pop()
+        if fact in visited:
+            continue
+        visited.add(fact)
+        if fact in dependencies:
+            pending.extend(dependencies[fact])
+        else:
+            obligations.add(fact)
+
+    # A previously used route may need its premises rechecked at the current revision.
+    claims = {row["claim"]: row for row in current["claims"]}
+    visited_witnesses = {(f.claim, f.witness) for f in visited}
+    for stale in current["stale_routes"].values():
+        end = stale["conclusion"]
+        if (end["claim"], end["witness"]) not in visited_witnesses:
+            continue
+        if any(
+            claims.get(p["claim"], {}).get("disposition") == "REFUTED"
+            for p in stale["premises"]
+        ):
+            continue
+        for premise in stale["premises"]:
+            active = claims.get(premise["claim"])
+            if active is not None:
+                fact = Fact(
+                    active["claim"],
+                    active["revision"],
+                    active["scope"],
+                    premise["witness"],
+                )
+                if fact not in grounded:
+                    obligations.add(fact)
+    return obligations
 
 
 def next_work(args: argparse.Namespace, store: Store) -> dict[str, Any]:
@@ -491,24 +555,7 @@ def next_work(args: argparse.Namespace, store: Store) -> dict[str, Any]:
 
     hypotheses = {key: store.captured(key)[0] for key in sorted(set(args.hypothesis))}
     grounded = {Fact(**row) for row in current.pop("grounded_facts")}
-    facts = {Fact(**row) for row in current["open_leaves"]}
-    if current["disposition"] not in ("GROUNDED", "REFUTED"):
-        claims = {row["claim"]: row for row in current["claims"]}
-        for route in current["stale_routes"].values():
-            for premise in route["premises"]:
-                active = claims.get(premise["claim"])
-                if active is not None and active.get("disposition") != "REFUTED":
-                    fact = Fact(
-                        active["claim"],
-                        active["revision"],
-                        active["scope"],
-                        premise["witness"],
-                    )
-                    if fact not in grounded:
-                        facts.add(fact)
-        target = Fact(**current["target"])
-        if not any(fact.claim == target.claim for fact in facts):
-            facts.add(target)
+    facts = _open_obligations(current, grounded)
 
     obligations = {}
     by_claim: dict[str, list[dict[str, Any]]] = {}
@@ -680,15 +727,16 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("governed review options require --handoff")
         proof = read_map(store, args.prepared)
         review = validate_review(proof, decode(rounds.selected(args.verdict)))
-        receipt = store.save(
-            "review",
-            {
-                "schema": "snakemath/work-review-v1",
-                "map": args.prepared,
-                "review": review,
-            },
-        )
+        review_record = {
+            "schema": "snakemath/work-review-v1",
+            "map": args.prepared,
+            "review": review,
+        }
         if args.handoff is not None:
-            return {**receipt, "handoff": _handoff(args, proof, receipt)}
-        return receipt
+            return _handoff(args, store, proof, review_record)
+        if review["decision"] == "QUALIFIED" and not review["derivations"]:
+            raise ValueError(
+                "a qualified review without derivations requires a governed handoff"
+            )
+        return store.save("review", review_record)
     return next_work(args, store)

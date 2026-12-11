@@ -93,7 +93,9 @@ before using adaptive proposals. Resume a lost result via the original
 attempt identity. [Return format](return-contract.md) · [Adaptive rounds](adaptive-research.md) · [Recovery](recovery.md)
 
 Freeze the checkpoint and verify the resulting packet against the same
-selection. The checkpoint and ZIP paths below are new output paths.
+selection. If the round used the empty admission selection, omit
+`--admissions ./admissions.json` from both packet commands. The checkpoint
+and ZIP paths below are new output paths.
 
 ```sh
 snakemath --mathfile ./Mathfile.yaml --authority ./authority status \
@@ -107,10 +109,11 @@ snakemath --mathfile ./Mathfile.yaml packet verify ./finding.zip \
 Keep the original Mathfile, members, checkpoint, admissions and digest with
 the verified packet. [Packet verification](evidence-and-packets.md)
 
-Published a3 supports governed campaigns. A candidate with `work` can also
-capture a loose finding before a Mathfile exists. Check the subcommand help
-before using its optional packet operations. An agent that cannot run the
-CLI can still produce ordinary-file evidence and a runnable handoff. [Optional work loop](work.md)
+SnakeMath v0.1.0a4 includes `work capture` for a finding collected before
+a Mathfile exists. Run `snakemath work --help` on the receiving host to see
+which operations it supports. With a3, use the governed commands above.
+A host without the CLI can return ordinary-file evidence and a runnable
+handoff. [Optional work loop](work.md)
 
 ## Small example to fill in
 

@@ -60,6 +60,8 @@ preflight record.
 - With governed SnakeMath, use the selected card and reserve the attempt
   before computation. Preserve the original attempt ID, exact input and
   return bytes, negative controls, observed limits and uncovered cases.
+  A counterexample or partial check can have an empty derivation list.
+  Give the reviewer the falsifying witness or the exact cases checked.
   Obtain review of the decisive inference, then apply the reviewed round and
   select admissions separately. With a loose draft, use `work capture` if
   supported. If native execution is unavailable, use ordinary files for
