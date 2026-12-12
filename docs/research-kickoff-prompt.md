@@ -31,8 +31,12 @@ preflight record.
 ## Preflight and start
 
 1. Confirm which files are accessible and verify the source pins that the
-   first round actually needs. Record the installed CLI version and workflows
-   if the host can run them. Probe `snakemath work --help` before using the
+   first round actually needs. Record the installed CLI version. Before
+   reserving work in a native START or RESUME, run `snakemath workflows --check`
+   when advertised by `snakemath workflows --help`. Use the receiving
+   interpreter. If its workflow runtime is unavailable, keep native attempts
+   untouched and continue preparation or frozen replay when available.
+   Probe `snakemath work --help` before using the
    optional work loop. Report the exact missing input and affected lane when
    the host lacks access. Continue independent authorized work.
 2. Draw the initial AND–OR closure map. Identify which premises a route needs
@@ -62,7 +66,9 @@ preflight record.
   return bytes, negative controls, observed limits and uncovered cases.
   A counterexample or partial check can have an empty derivation list.
   Give the reviewer the falsifying witness or the exact cases checked.
-  Obtain review of the decisive inference, then apply the reviewed round and
+  Use `work review-request` when available to give the reviewer the exact card,
+  return template, selected derivations and captures. Obtain review of the
+  decisive inference, then apply the reviewed round and
   select admissions separately. With a loose draft, use `work capture` if
   supported. If native execution is unavailable, use ordinary files for
   the same evidence and mark native status `NOT_RUN`.

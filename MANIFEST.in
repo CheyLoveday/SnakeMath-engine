@@ -6,6 +6,8 @@ include examples/parity/admissions.json
 include examples/parity/governed.py
 include examples/benchmarks/run.py
 include examples/research/run.py
+include examples/research/kickoff.py
+include examples/research/kickoff-brief.json
 recursive-include docs *.md
 recursive-include skills *.md
 include scripts/release_smoke.py

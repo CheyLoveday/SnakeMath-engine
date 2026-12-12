@@ -328,13 +328,24 @@ def test_governed_handoff_can_review_an_outcome_without_a_proof_route(
         "observed": {"wall_ms": 0, "native_assurance": "NOT_RUN"},
     }
     template_path = write(tmp_path / "template", template)
-    review = verdict([]) | {
-        "handoff": {
-            "campaign_sha256": plan["campaign_sha256"],
-            "card_sha256": plan["cards"][0]["card_sha256"],
-            "return_template_sha256": sha256(encode(template)),
-        }
-    }
+    review_request = answer(
+        path,
+        *base,
+        "work",
+        "review-request",
+        prepared,
+        "--card",
+        "left",
+        "--return-template",
+        template_path,
+    )
+    assert review_request["return_template"] == template
+    assert review_request["derivations"] == review_request["captures"] == {}
+    assert review_request["claims"] == mapping["claims"]
+    assert answer(path, *base, "status")["recorded_events"] == 0
+    review = verdict([]) | {"handoff": review_request["handoff"]}
+    assert review["handoff"]["campaign_sha256"] == plan["campaign_sha256"]
+    assert review["handoff"]["return_template_sha256"] == sha256(encode(template))
     verdict_path = write(tmp_path / "verdict", review)
     handoff = tmp_path / "handoff"
     options = (
@@ -551,6 +562,38 @@ def test_governed_handoff_review_and_native_adaptive_followup(governed, tmp_path
     run("status", "--checkpoint-out", checkpoint)
     handoff = tmp_path / "handoff"
     selected = decode(template.read_bytes())
+    generated = run(
+        "work",
+        "review-request",
+        prepared["id"],
+        "--card",
+        "left",
+        "--return-template",
+        template,
+        "--derivation",
+        route_id,
+    )
+    assert (
+        generated["derivations"][route_id]["derivation"]
+        == prepared["derivations"][route_id]
+    )
+    assert generated["captures"][captured["id"]]["text"] == proof
+    assert "decision" not in generated
+    bad_id = cli(
+        path,
+        "--authority",
+        authority,
+        "work",
+        "review-request",
+        prepared["id"],
+        "--card",
+        "left",
+        "--return-template",
+        template,
+        "--derivation",
+        "0" * 64,
+    )
+    assert bad_id.returncode == 1 and b"from the prepared map" in bad_id.stderr
     card_sha = next(
         row["card_sha256"] for row in run("plan")["cards"] if row["id"] == "left"
     )
@@ -625,6 +668,7 @@ def test_governed_handoff_review_and_native_adaptive_followup(governed, tmp_path
     assert run("status")["recorded_events"] == 0
     write(template, selected)
     bind(selected)
+    assert decode(review_path.read_bytes())["handoff"] == generated["handoff"]
     response = run(*request)
     assert run(*request) == response
     certificate = decode((handoff / "left.handoff.json").read_bytes())

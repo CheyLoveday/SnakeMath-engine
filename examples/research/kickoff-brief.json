@@ -1,0 +1,45 @@
+{
+  "campaign": "parity-kickoff",
+  "claims": [
+    {
+      "lane": "parity",
+      "claim": "example/parity",
+      "scope": "finite",
+      "statement": "Exactly two integers in [0, 3] are even."
+    }
+  ],
+  "source": {
+    "owner": "CheyLoveday/SnakeMath-engine",
+    "commit": "7df9e4f8e8953551a4641884e3445dd25da08d7a",
+    "path": "examples/parity/governed.py",
+    "member": "pinned-source.py",
+    "sha256": "3f4dcabc389942dd1e66741d9743fee762116019d4d338473e11bf2889e0592d"
+  },
+  "members": ["pinned-source.py"],
+  "budget": {
+    "per_lane": 1,
+    "total_attempts": 1,
+    "seconds_per_attempt": 10,
+    "total_seconds": 10
+  },
+  "cards": [
+    {
+      "id": "enumerate",
+      "round": "first",
+      "obligation": "parity",
+      "gap": "coverage",
+      "route": "Enumerate the selected interval.",
+      "representation": "One row per integer in the closed interval.",
+      "preservation": "Inclusive endpoints and exact divisibility.",
+      "method": "Remainder modulo 2.",
+      "inputs": ["pinned-source.py"],
+      "conclusions": ["parity"],
+      "adverse": "Omit an endpoint and check that the coverage test rejects it.",
+      "stop": "Every integer is classified.",
+      "reentry": "A different interval or predicate needs its own claim.",
+      "return_contract": "The eligible integers, the even integers, and a coverage check.",
+      "seconds": 10,
+      "parent": null
+    }
+  ]
+}

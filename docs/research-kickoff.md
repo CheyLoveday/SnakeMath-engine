@@ -62,10 +62,18 @@ From the selected consumer folder, use the actual executable for that host.
 
 ```sh
 snakemath --version
-snakemath workflows
+snakemath workflows --check
 snakemath --mathfile ./Mathfile.yaml --authority ./authority validate
 snakemath --mathfile ./Mathfile.yaml --authority ./authority plan
 ```
+
+The opt-in check reports whether the selected interpreter can launch the
+pinned Snakemake CLI. A missing, incompatible or broken runner gives exit 1
+and a JSON diagnostic before any reservation. Its version probe times out
+after ten seconds. Use the ordinary catalogue to list the packaged workflows.
+On older versions without the check, verify the interpreter's Snakemake
+directly when native execution is requested. Preparation and frozen packet
+verification are available with the base package. [Snakemake 9.20.0 CLI](https://snakemake.readthedocs.io/en/v9.20.0/executing/cli.html)
 
 The last two commands assume a prepared governed Mathfile and its selected
 authority directory. `init` writes a v1 starter. For a new governed campaign,
@@ -115,12 +123,27 @@ which operations it supports. With a3, use the governed commands above.
 A host without the CLI can return ordinary-file evidence and a runnable
 handoff. [Optional work loop](work.md)
 
-## Small example to fill in
+## Run the governed kickoff example
 
-Start with the claim “Exactly two integers in the closed interval 0 through 3
-are even.” Pin the statement source and state that the exact domain is finite.
-The first card enumerates all four integers. A reviewer checks the list by a
-different direct argument, and an adverse control extends the upper endpoint
-to 4. Return the exact list, coverage, review, and the frontier after selecting
-the checked result. With one authorized round, stop there. Use the
-[quickstart](quickstart.md) for the complete runnable finite selection.
+From the engine source or unpacked source distribution, use the interpreter
+that owns the selected SnakeMath installation. Run this in a fresh directory.
+
+```sh
+scratch=$(mktemp -d)
+mkdir "$scratch/authority"
+cp examples/parity/governed.py "$scratch/pinned-source.py"
+cp examples/research/kickoff-brief.json "$scratch/brief.json"
+python examples/research/kickoff.py "$scratch/brief.json" --authority "$scratch/authority"
+cd "$scratch"
+snakemath --authority authority validate
+snakemath --authority authority plan
+```
+
+The brief specifies the exact claims, card choices, budget and independently
+pinned source. Card `inputs` name files listed in `members`. The helper checks
+the source digest and fills member hashes, statement revisions, the authority
+binding and a draft map with no routes. Run native validate and plan before
+authorizing an attempt. Add a route when a captured result supports one, or
+use the draft map for a reviewed route-free outcome. These same steps take
+another source, claims and cards through the existing contracts.
+[Brief](../examples/research/kickoff-brief.json) · [Helper](../examples/research/kickoff.py) · [Work map and review](work.md#use-the-same-finding-in-a-governed-campaign)

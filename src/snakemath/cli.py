@@ -49,6 +49,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands.add_parser(
         "workflows", help="list installed Snakemake workflows, commands and outputs"
+    ).add_argument(
+        "--check",
+        action="store_true",
+        help="check that the selected interpreter can start Snakemake before execution",
     )
     run_cmd = commands.add_parser(
         "run", help="run the installed Snakemake workflow for this project"
@@ -197,7 +201,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "work":
         return work.run(args)
     if args.command == "workflows":
-        return workflow.catalogue()
+        return workflow.readiness() if args.check else workflow.catalogue()
     if args.command == "run":
         return workflow.campaign_run(
             args.mathfile,
@@ -270,6 +274,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             decode(rounds.selected(args.revisions)),
         )
     if args.command == "packet":
+        selection = {}
         if getattr(args, "legacy_v1", False):
             if args.admissions or args.checkpoint or c.research is not None:
                 raise ValueError(
@@ -279,10 +284,23 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         else:
             history = _selected_history(c, args)
             admitted = app.policy(c, args.admissions)
-            payload = (
-                rounds.outputs(c, admitted, history)["research.zip"]
-                if c.research is not None
-                else app.research_outputs(c, admitted, history)["research.zip"]
+            if c.research is not None:
+                outputs = rounds.outputs(c, admitted, history)
+                frozen = rounds.checkpoint(c, history)
+                active = history.with_reviewed_routes(c)
+            else:
+                outputs = app.research_outputs(c, admitted, history)
+                frozen = app.frozen_checkpoint(c, [asdict(event) for event in history])
+                active = c
+            payload = outputs["research.zip"]
+            selection = app.packet_receipt(
+                active,
+                outputs["assessment.json"],
+                args.archive,
+                admitted,
+                frozen,
+                checkpoint_path=args.checkpoint,
+                admissions_path=args.admissions,
             )
         if args.operation == "export":
             publish_new(args.archive, payload)
@@ -300,6 +318,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "archive_sha256": sha256(payload),
             "bytes": len(payload),
             "release": "NOT_REQUESTED",
+            **({"selection": selection} if selection else {}),
         }
     if args.command in ("extend", "revise"):
         if c.research is None:
@@ -343,11 +362,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         event_count = len(history.records)
     else:
         result = app.plan(c, history)
-        frozen_checkpoint = {
-            "schema": "snakemath/checkpoint-v1",
-            "campaign_sha256": c.identity,
-            "records": [asdict(event) for event in history],
-        }
+        frozen_checkpoint = app.frozen_checkpoint(
+            c, [asdict(event) for event in history]
+        )
         event_count = len(history)
     if getattr(args, "checkpoint_out", None) is not None:
         publish_new(args.checkpoint_out, encode(frozen_checkpoint))
@@ -374,7 +391,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ) as exc:
         print(f"snakemath: {exc}", file=sys.stderr)
         return 1
-    return 0
+    return int(args.command == "workflows" and args.check and not result["ready"])
 
 
 if __name__ == "__main__":

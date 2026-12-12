@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Check Snakemake readiness in the selected interpreter before reserving work.
+- Prepare a governed campaign from a source-pinned brief and generate the
+  exact evidence and bindings for an independent review request.
+- Show the selected checkpoint, admission policy and claim dispositions on
+  packet receipts. Successful runs retain the selectors for replay.
+
 ## 0.1.0a5
 
 - Limit `work next` suggestions to outstanding work for the selected target.

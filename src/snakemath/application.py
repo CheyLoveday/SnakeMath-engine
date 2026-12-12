@@ -201,6 +201,60 @@ def admission_record(c: Campaign, approvals: frozenset[str]) -> dict[str, Any]:
     }
 
 
+def frozen_checkpoint(c: Campaign, records: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "schema": "snakemath/checkpoint-v1",
+        "campaign_sha256": c.identity,
+        "records": records,
+    }
+
+
+def packet_receipt(
+    c: Campaign,
+    assessed: bytes,
+    archive_path: Path,
+    admitted: frozenset[str],
+    checkpoint: dict[str, Any],
+    *,
+    checkpoint_path: Path | None,
+    admissions_path: Path | None,
+) -> dict[str, Any]:
+    """Describe the selected result without changing the packet's wire bytes."""
+    assessment = decode(assessed)
+    claims = [
+        {
+            "lane": lane,
+            **asdict(fact),
+            "disposition": row.get(
+                "disposition", "GROUNDED" if row["grounded"] else "OPEN"
+            ),
+        }
+        for (lane, fact), row in zip(c.targets, assessment["claims"], strict=True)
+    ]
+    return {
+        "schema": "snakemath/packet-selection-v1",
+        "archive": str(archive_path.absolute()),
+        "mathfile": str(c.root / c.mathfile),
+        "members": {
+            name: {"bytes": size, "sha256": digest} for name, size, digest in c.members
+        },
+        "checkpoint": {
+            "sha256": sha256(encode(checkpoint)),
+            "path": str(checkpoint_path.absolute())
+            if checkpoint_path is not None
+            else None,
+        },
+        "admissions": {
+            "sha256": assessment["admission_policy_sha256"],
+            "admitted": sorted(admitted),
+            "path": str(admissions_path.absolute())
+            if admissions_path is not None
+            else None,
+        },
+        "claims": claims,
+    }
+
+
 def assessment(
     c: Campaign,
     approvals: frozenset[str] = frozenset(),

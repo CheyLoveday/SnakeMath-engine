@@ -1180,6 +1180,228 @@
         "cards"
       ],
       "type": "object"
+    },
+    "work-claim": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "lane": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "finite",
+            "universal"
+          ]
+        },
+        "statement": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "lane",
+        "claim",
+        "scope",
+        "statement"
+      ],
+      "type": "object"
+    },
+    "work-fact": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "witness": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "claim",
+        "witness"
+      ],
+      "type": "object"
+    },
+    "work-map": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/work-claim"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/work-route"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "schema": {
+          "const": "snakemath/work-map-v1"
+        }
+      },
+      "required": [
+        "schema",
+        "claims",
+        "routes"
+      ],
+      "type": "object"
+    },
+    "work-route": {
+      "additionalProperties": false,
+      "properties": {
+        "capture": {
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "type": "string"
+        },
+        "conclusion": {
+          "$ref": "#/$defs/work-fact"
+        },
+        "joins": {
+          "items": {
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "finite_check",
+            "reviewed_argument"
+          ]
+        },
+        "premises": {
+          "items": {
+            "$ref": "#/$defs/work-fact"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "root_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "conclusion",
+        "premises",
+        "joins",
+        "kind",
+        "capture",
+        "root_reason"
+      ],
+      "type": "object"
+    },
+    "work-verdict": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "INDEPENDENT_CHECK",
+            "INDEPENDENT_REVIEW",
+            "SELF_REVIEW"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "QUALIFIED",
+            "REJECTED"
+          ]
+        },
+        "derivations": {
+          "items": {
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 0,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "findings": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "handoff": {
+          "additionalProperties": false,
+          "properties": {
+            "campaign_sha256": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            },
+            "card_sha256": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            },
+            "return_template_sha256": {
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "type": "string"
+            }
+          },
+          "required": [
+            "campaign_sha256",
+            "card_sha256",
+            "return_template_sha256"
+          ],
+          "type": "object"
+        },
+        "limits": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "method": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "prior_visibility": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "reviewer": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision",
+        "basis",
+        "reviewer",
+        "method",
+        "prior_visibility",
+        "findings",
+        "limits",
+        "derivations"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1216,6 +1438,12 @@
     },
     {
       "$ref": "#/$defs/manifest"
+    },
+    {
+      "$ref": "#/$defs/work-map"
+    },
+    {
+      "$ref": "#/$defs/work-verdict"
     }
   ],
   "description": "Structural schemas. Select a contract by its $defs name. The engine checks cross-record semantics.",

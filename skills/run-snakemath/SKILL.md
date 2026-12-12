@@ -6,7 +6,12 @@ description: Run, review or recover a bounded mathematical research campaign wit
 # Run a SnakeMath campaign
 
 Check the actual shell and executable in the current host. Run
-`snakemath --version` and `snakemath workflows`. Probe `snakemath work --help`
+`snakemath --version` and `snakemath workflows`. For native START or RESUME,
+probe `snakemath workflows --help` and run `workflows --check` when available
+before reserving an attempt. If the runtime check fails, preserve the
+journal and complete supported preparation or frozen replay only. On older
+versions check the Snakemake CLI in the same interpreter before reserving.
+Probe `snakemath work --help`
 and check `work export --help`, `work verify --help` or `work import --help`
 before relying on those operations. Use the [installation guide](../../docs/installation.md)
 and the source documentation for the observed engine revision.
@@ -49,6 +54,8 @@ path. Use the following procedure for a governed v2 Mathfile.
    Keep the actual artifacts, scope, residual and observed runtime. A reviewer
    checks the selected source and result with an independent method or argument
    review, and writes a separate review bound to the canonical return hash.
+   When supported, use `work review-request` to provide the exact card,
+   template, selected routes and capture bytes before obtaining that verdict.
    Keep rejected evidence and the review findings. Do not turn a failed
    computation into a mathematical counterexample. See the
    [return contract](../../docs/return-contract.md).

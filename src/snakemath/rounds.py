@@ -356,7 +356,7 @@ def _verify_change(
         raise ValueError(
             "change belongs to a different campaign or has a changed identity"
         )
-    expected = sha256(encode(_checkpoint(c, preceding)))
+    expected = sha256(encode(app.frozen_checkpoint(c, preceding)))
     if digest(proposal["checkpoint_sha256"]) != expected:
         raise ValueError("change requires the exact preceding checkpoint")
 
@@ -615,15 +615,7 @@ def validate_history(c: app.Campaign, rows: list[dict[str, Any]]) -> Snapshot:
 
 
 def checkpoint(c: app.Campaign, state: Snapshot) -> dict[str, Any]:
-    return _checkpoint(c, state.records)
-
-
-def _checkpoint(c: app.Campaign, records: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "schema": "snakemath/checkpoint-v1",
-        "campaign_sha256": c.identity,
-        "records": records,
-    }
+    return app.frozen_checkpoint(c, state.records)
 
 
 def checkpoint_snapshot(c: app.Campaign, path: Path) -> Snapshot:
@@ -787,6 +779,24 @@ def refutation_revisions(c: app.Campaign, state: Snapshot) -> dict[str, dict[str
 
 def selected(path: Path) -> bytes:
     return read_local(path.parent.resolve(strict=True), path.name)
+
+
+def validate_submission(
+    c: app.Campaign, state: Snapshot, card: Card, submission: bytes
+) -> None:
+    """Check proposed return bytes without a verdict or a journal write."""
+    frozen, introduction = _card_context(c, card, state.card_bindings)
+    result = decode(submission)
+    attempt = token(result["attempt"])
+    event = Event(
+        f"{attempt}/retained",
+        card.id,
+        frozen.revisions[card.obligation],
+        attempt,
+        "retained",
+        0,
+    )
+    _return(result, event, card, frozen, introduction)
 
 
 def _pending_card_events(

@@ -11,6 +11,7 @@ documentation and schema set. Each wire envelope retains its own version.
 | Claim declaration and exact mathematical fact | `claim`, `fact` |
 | Attack card | `card` |
 | Research return and review | `return`, `review` |
+| Work map and the independent work verdict | `work-map`, `work-verdict` |
 | Admissions | `admissions` |
 | Checkpoint | `checkpoint` |
 | Claim addition and revision | `extension`, `revision` |

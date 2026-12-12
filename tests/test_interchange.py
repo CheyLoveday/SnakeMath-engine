@@ -26,6 +26,51 @@ def accepts(name, value):
     ).is_valid(decode(encode(value)))
 
 
+def test_work_interchange_covers_the_author_and_reviewer_records():
+    target = {"claim": "example/target", "witness": None}
+    route = {
+        "conclusion": target,
+        "premises": [],
+        "joins": [],
+        "kind": "finite_check",
+        "capture": "a" * 64,
+        "root_reason": "The table exhausts the selected window.",
+    }
+    mapping = {
+        "schema": "snakemath/work-map-v1",
+        "claims": [
+            {
+                "lane": "target",
+                "claim": target["claim"],
+                "scope": "finite",
+                "statement": "The sole eligible integer is even.",
+            }
+        ],
+        "routes": [route],
+    }
+    assert accepts("work-map", mapping)
+    assert not accepts("work-map", {**mapping, "routes": [{**route, "capture": "a"}]})
+    verdict = {
+        "decision": "QUALIFIED",
+        "basis": "INDEPENDENT_CHECK",
+        "reviewer": "fixture reviewer",
+        "method": "Independent arithmetic",
+        "findings": "The marked integer is even.",
+        "prior_visibility": "Saw the exact table.",
+        "limits": "One integer.",
+        "derivations": [],
+        "handoff": {
+            "campaign_sha256": "b" * 64,
+            "card_sha256": "c" * 64,
+            "return_template_sha256": "d" * 64,
+        },
+    }
+    assert accepts("work-verdict", verdict)
+    assert not accepts(
+        "work-verdict", {**verdict, "handoff": {"card_sha256": "c" * 64}}
+    )
+
+
 def test_schema_accepts_runtime_contracts_and_sees_wrong_shapes(governed):
     c, authority, proof = governed
     cfg = decode((c.root / c.mathfile).read_bytes())

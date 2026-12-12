@@ -327,12 +327,31 @@ def _governed(
     return campaign, state
 
 
-def _handoff(
-    args: argparse.Namespace,
-    store: Store,
-    proof: ProofMap,
-    review_record: dict[str, Any],
-) -> dict[str, Any]:
+@dataclass(frozen=True, slots=True)
+class HandoffSelection:
+    campaign: app.Campaign
+    state: rounds.Snapshot
+    card: rounds.Card
+    plan: dict[str, Any]
+    planned_card: dict[str, Any]
+    template: dict[str, Any]
+
+    @property
+    def binding(self) -> dict[str, str]:
+        return {
+            "campaign_sha256": self.campaign.identity,
+            "card_sha256": self.planned_card["card_sha256"],
+            "return_template_sha256": sha256(encode(self.template)),
+        }
+
+    @property
+    def obligation(self) -> Fact:
+        frozen = self.state.card_bindings.get(self.card.id)
+        targets = self.campaign.targets if frozen is None else frozen.targets
+        return dict(targets)[self.card.obligation]
+
+
+def _handoff_selection(args: argparse.Namespace) -> HandoffSelection:
     if args.card is None or args.return_template is None:
         raise ValueError("governed handoff requires --card and --return-template")
     campaign, state = _governed(args, None)
@@ -345,42 +364,128 @@ def _handoff(
     if not isinstance(template, dict) or "derivations" in template:
         raise ValueError("expected a native return template without derivations")
     plan = rounds.planned(campaign, state)
-    card_sha = next(c["card_sha256"] for c in plan["cards"] if c["id"] == card.id)
-    verdict = review_record["review"]
-    expected = {
-        "campaign_sha256": campaign.identity,
-        "card_sha256": card_sha,
-        "return_template_sha256": sha256(encode(template)),
-    }
-    if verdict.get("handoff") != expected:
-        raise ValueError(
-            "governed handoff review must bind the exact campaign, card and return template"
-        )
+    planned_card = next(c for c in plan["cards"] if c["id"] == card.id)
+    return HandoffSelection(campaign, state, card, plan, planned_card, template)
+
+
+def _bound_return(
+    selection: HandoffSelection,
+    routes: list[Derivation],
+    additions: dict[str, str],
+) -> dict[str, Any]:
+    template = dict(selection.template)
+    binding = selection.binding
     for key in ("campaign_sha256", "card_sha256"):
-        value = expected[key]
+        value = binding[key]
         if key in template and template[key] != value:
             raise ValueError(f"return template selects a different {key}")
         template[key] = value
-    selected = set(verdict["derivations"])
-    routes = [route for route in proof.routes if route.identity in selected]
-    if not routes and verdict["decision"] == "QUALIFIED":
-        binding = state.card_bindings.get(card.id)
-        targets = dict(campaign.targets if binding is None else binding.targets)
-        if targets[card.obligation] not in {fact for _, fact in proof.claims}:
-            raise ValueError(
-                "the prepared map must include the card's exact obligation"
-            )
-    captures = {
-        key: proof.artifacts[key]
-        for key in {proof.bindings[r.identity][1] for r in routes}
-    }
     artifacts = template.get("artifacts", {})
     if not isinstance(artifacts, dict):
         raise ValueError("return template artifacts must be a mapping")
-    additions = {
-        f"work-capture-{key}": data.decode("utf-8")
-        for key, (_, data) in captures.items()
+    if "work-provenance.json" in artifacts or additions.keys() & artifacts.keys():
+        raise ValueError("return template uses reserved work artifact names")
+    return {
+        **template,
+        "artifacts": {**artifacts, **additions},
+        "derivations": [asdict(route) for route in routes],
     }
+
+
+def _select_routes(
+    proof: ProofMap,
+    keys: list[str],
+    obligation: Fact,
+    *,
+    qualified: bool,
+) -> list[Derivation]:
+    selected = {digest(key) for key in keys}
+    routes = [route for route in proof.routes if route.identity in selected]
+    if len(routes) != len(keys):
+        raise ValueError("select distinct derivations from the prepared map")
+    if (
+        qualified
+        and not routes
+        and obligation not in {fact for _, fact in proof.claims}
+    ):
+        raise ValueError("the prepared map must include the card's exact obligation")
+    return routes
+
+
+def _selected_captures(
+    proof: ProofMap, routes: list[Derivation]
+) -> dict[str, tuple[dict[str, Any], str]]:
+    captures = {}
+    for key in {proof.bindings[route.identity][1] for route in routes}:
+        row, data = proof.artifacts[key]
+        captures[key] = (row, data.decode("utf-8"))
+    return captures
+
+
+def review_request(args: argparse.Namespace, store: Store) -> dict[str, Any]:
+    selection = _handoff_selection(args)
+    raw = decode(store.get("map", args.prepared))
+    proof = proof_map(store, raw)
+    routes = _select_routes(
+        proof, args.derivation, selection.obligation, qualified=True
+    )
+    captures = _selected_captures(proof, routes)
+    additions = {f"work-capture-{key}": data for key, (_, data) in captures.items()}
+    returned = _bound_return(selection, routes, additions)
+    rounds.validate_submission(
+        selection.campaign, selection.state, selection.card, encode(returned)
+    )
+    selected_claims = {selection.obligation.claim}
+    for route in routes:
+        selected_claims.update(
+            fact.claim for fact in (route.conclusion, *route.premises)
+        )
+    authoring = {sha256(encode(row)): row for row in raw["routes"]}
+    return {
+        "schema": "snakemath/work-review-request-v1",
+        "prepared": args.prepared,
+        "source": selection.plan["source"],
+        "card": selection.planned_card,
+        "checkpoint_sha256": selection.plan["checkpoint_sha256"],
+        "handoff": selection.binding,
+        "return_template": selection.template,
+        "claims": [
+            claim for claim in raw["claims"] if claim["claim"] in selected_claims
+        ],
+        "derivations": {
+            route.identity: {
+                "derivation": asdict(route),
+                "authoring": authoring[proof.bindings[route.identity][0]],
+            }
+            for route in routes
+        },
+        "captures": {
+            key: {"receipt": row, "text": data} for key, (row, data) in captures.items()
+        },
+    }
+
+
+def _handoff(
+    args: argparse.Namespace,
+    store: Store,
+    proof: ProofMap,
+    review_record: dict[str, Any],
+) -> dict[str, Any]:
+    selection = _handoff_selection(args)
+    campaign, state, card = selection.campaign, selection.state, selection.card
+    verdict = review_record["review"]
+    if verdict.get("handoff") != selection.binding:
+        raise ValueError(
+            "governed handoff review must bind the exact campaign, card and return template"
+        )
+    routes = _select_routes(
+        proof,
+        verdict["derivations"],
+        selection.obligation,
+        qualified=verdict["decision"] == "QUALIFIED",
+    )
+    captures = _selected_captures(proof, routes)
+    additions = {f"work-capture-{key}": data for key, (_, data) in captures.items()}
     review_bytes = encode(review_record)
     receipt = {"id": sha256(review_bytes), **review_record}
     additions["work-provenance.json"] = encode(
@@ -389,15 +494,7 @@ def _handoff(
             "captures": {key: row for key, (row, _) in captures.items()},
         }
     ).decode("ascii")
-    if additions.keys() & artifacts.keys():
-        raise ValueError("return template uses reserved work artifact names")
-    returned = encode(
-        {
-            **template,
-            "artifacts": {**artifacts, **additions},
-            "derivations": [asdict(route) for route in routes],
-        }
-    )
+    returned = encode(_bound_return(selection, routes, additions))
     review = encode(
         {
             "return_sha256": sha256(returned),
@@ -429,7 +526,7 @@ def _handoff(
         "handoff": {
             **result,
             "directory": str(root.resolve()),
-            "preflight_checkpoint_sha256": plan["checkpoint_sha256"],
+            "preflight_checkpoint_sha256": selection.plan["checkpoint_sha256"],
         },
     }
 
@@ -652,6 +749,13 @@ def configure(parser: argparse.ArgumentParser) -> None:
     review.add_argument("--handoff", type=Path)
     review.add_argument("--card")
     review.add_argument("--return-template", type=Path)
+    request = actions.add_parser(
+        "review-request", help="show the exact evidence and bindings for a reviewer"
+    )
+    request.add_argument("prepared")
+    request.add_argument("--card", required=True)
+    request.add_argument("--return-template", required=True, type=Path)
+    request.add_argument("--derivation", action="append", default=[])
     follow = actions.add_parser(
         "next", help="inspect the frontier and choose a next obligation"
     )
@@ -720,6 +824,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         return store.capture(args.file, args.source)
     if args.work_operation == "prepare":
         return prepare(store, decode(rounds.selected(args.map)))
+    if args.work_operation == "review-request":
+        return review_request(args, store)
     if args.work_operation == "review":
         if args.handoff is None and (
             args.card is not None or args.return_template is not None

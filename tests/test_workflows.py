@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from snakemath import application, workflow
+from snakemath import application, cli, workflow
 from snakemath.core.wire import sha256
 
 
@@ -18,6 +18,19 @@ def test_discovery_returns_shipped_workflows_without_a_mathfile(tmp_path, monkey
         assert "rule all:" in Path(row["snakefile"]).read_text()
     assert rows["campaign"]["command"] == "snakemath run"
     assert "--round ROUND" in rows["round"]["command"]
+
+
+def test_runtime_failure_does_not_require_or_create_a_campaign(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(workflow, "_engine_version", lambda: None)
+    assert cli.main(["workflows", "--check"]) == 1
+    row = json.loads(capsys.readouterr().out)
+    assert row["ready"] is False and row["snakemake_installed"] is None
+    assert "found missing" in row["error"]
+    assert cli.main(["workflows"]) == 0
+    assert not list(tmp_path.iterdir())
 
 
 def test_output_selection_binds_source_bytes_and_admissions(tmp_path):
@@ -52,6 +65,27 @@ def test_installed_engine_replays_project_and_refuses_conflicting_cache(tmp_path
     expected = application.packet_bytes(application.load_campaign(mathfile))
     assert (working / "research.zip").read_bytes() == expected
     assert first["outputs"]["research.zip"] == sha256(expected)
+    selection = first["selection"]
+    assert selection["admissions"]["admitted"] == []
+    assert all(row["disposition"] == "OPEN" for row in selection["claims"])
+    for name in ("checkpoint", "admissions"):
+        frozen = Path(selection[name]["path"])
+        assert frozen.parent == working
+        assert sha256(frozen.read_bytes()) == selection[name]["sha256"]
+    args = cli._parser().parse_args(
+        [
+            "--mathfile",
+            str(mathfile),
+            "packet",
+            "verify",
+            selection["archive"],
+            "--checkpoint",
+            selection["checkpoint"]["path"],
+            "--admissions",
+            selection["admissions"]["path"],
+        ]
+    )
+    assert cli.run(args)["selection"] == selection
     assert (
         json.loads((working / "plan.json").read_bytes())["campaign"] == "local-factors"
     )

@@ -113,6 +113,20 @@ Give the independent reviewer the exact prepared map, selected card and
 complete return template, including any exceptions, findings or adaptive
 obligations. Add a `handoff` object to the verdict with these three fields.
 
+```sh
+snakemath -m Mathfile.yaml --authority authority work review-request PREPARED_ID \
+  --card CARD --return-template return.json --derivation ROUTE_ID > request.json
+```
+
+Repeat `--derivation` for the selected routes or omit it for a route-free
+outcome. The request includes the exact statements, selected route records,
+capture text, planned card, source identity and complete return template. It
+provides the `handoff` object for the independent reviewer to copy into their
+verdict. Share the pinned source bytes through the permitted handoff path.
+The request leaves the journal and review store untouched. The reviewer
+checks the actual inference, dependencies, witness joins and coverage, and
+writes the verdict separately. [Work map and verdict schemas](interchange.md)
+
 | Field | Selection |
 | --- | --- |
 | `campaign_sha256` | Campaign identity from `plan` |

@@ -32,6 +32,21 @@ some selected derivations are unchanged. Treat any packet from an external
 party as evidence to inspect. Run computations or scripts only from sources
 you have separately selected.
 
+The stdout receipt from a successful `run`, `packet export` or `packet verify`
+contains a `selection` for the current-format packet. It names the archive
+and hashed campaign inputs, gives the effective checkpoint and admission
+policy digests and selected route IDs, and reports each exact claim revision,
+scope and disposition. `VERIFIED` describes the workflow output. Check the
+dispositions to see which claims the particular selection grounds or refutes.
+
+`run` saves `packet-checkpoint.json` and `packet-admissions.json` beside its ZIP
+from the same frozen selection. Use those files and the listed Mathfile and
+members for a separate replay. An export or verify receipt names the selector
+paths when they were explicitly supplied. If an export used a live checkpoint,
+its receipt records the digest and the path is null. Freeze with
+`status --checkpoint-out` and pass the saved selectors when preparing a
+handoff. The receipt does not change the bytes of a research ZIP.
+
 For a historical input-only archive from a v1 Mathfile, select the same
 original members and run `snakemath packet verify ARCHIVE --legacy-v1`.
 

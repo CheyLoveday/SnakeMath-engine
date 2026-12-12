@@ -16,7 +16,7 @@ from typing import Any
 from . import application as app
 from . import rounds
 from .core.wire import decode, encode, sha256
-from .packet import read_local
+from .packet import publish_new, read_local
 
 FLOWS = {
     "campaign": (
@@ -30,6 +30,8 @@ FLOWS = {
         ("{card}.receipt",),
     ),
 }
+SNAKEMAKE_VERSION = "9.20.0"
+ENGINE_COMMAND = (sys.executable, "-I", "-m", "snakemake")
 
 
 def snakefile(name: str) -> Path:
@@ -52,15 +54,78 @@ def catalogue() -> dict[str, Any]:
     }
 
 
-def _require_engine() -> None:
+def _engine_version() -> str | None:
     try:
-        installed = version("snakemake")
+        return version("snakemake")
     except PackageNotFoundError:
-        installed = "missing"
-    if installed != "9.20.0":
-        raise ValueError(
-            f"Snakemake 9.20.0 is required (found {installed}); install SnakeMath with the workflow extra"
-        )
+        return None
+
+
+def _engine_error(installed: str | None) -> str:
+    return (
+        f"Snakemake {SNAKEMAKE_VERSION} is required (found {installed or 'missing'}); "
+        "install SnakeMath with the workflow extra"
+    )
+
+
+def _require_engine() -> None:
+    installed = _engine_version()
+    if installed != SNAKEMAKE_VERSION:
+        raise ValueError(_engine_error(installed))
+
+
+def _environment() -> dict[str, str]:
+    env = {
+        key: os.environ[key]
+        for key in ("HOME", "TMPDIR", "LANG", "LC_ALL")
+        if key in os.environ
+    }
+    # Snakemake launches Python again for individual jobs. Exclude consumer imports.
+    env.update(
+        {
+            "PATH": str(Path(sys.executable).parent) + os.pathsep + os.defpath,
+            "PYTHONSAFEPATH": "1",
+            "PYTHONNOUSERSITE": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+    )
+    return env
+
+
+def readiness() -> dict[str, Any]:
+    """Probe the selected interpreter without opening a Mathfile or journal."""
+    installed = _engine_version()
+    if installed != SNAKEMAKE_VERSION:
+        error: str | None = _engine_error(installed)
+    else:
+        error = None
+        try:
+            process = subprocess.run(
+                [*ENGINE_COMMAND, "--version"],
+                env=_environment(),
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            if process.returncode:
+                error = (
+                    process.stderr.strip() or f"Snakemake exited {process.returncode}"
+                )
+            elif process.stdout.strip() != installed:
+                error = "The Snakemake command reported a different version"
+        except subprocess.TimeoutExpired:
+            error = "Snakemake --version did not complete within 10 seconds"
+        except (OSError, UnicodeError) as exc:
+            error = str(exc)
+    return {
+        "schema": "snakemath/workflow-readiness-v1",
+        "ready": error is None,
+        "python": sys.executable,
+        "snakemake_required": SNAKEMAKE_VERSION,
+        "snakemake_installed": installed,
+        "error": error,
+    }
 
 
 def _inspect_metadata(path: Path) -> None:
@@ -126,10 +191,7 @@ def _execute(
         configfile = Path(temp) / "selection.json"
         configfile.write_bytes(encode(config))
         command = [
-            sys.executable,
-            "-I",
-            "-m",
-            "snakemake",
+            *ENGINE_COMMAND,
             "--snakefile",
             str(snakefile(name)),
             "--directory",
@@ -153,22 +215,9 @@ def _execute(
         ]
         if dry_run:
             command.append("--dry-run")
-        env = {
-            key: os.environ[key]
-            for key in ("HOME", "TMPDIR", "LANG", "LC_ALL")
-            if key in os.environ
-        }
-        # Snakemake launches Python again for individual jobs. Use the installed
-        # interpreter and keep the consumer's working directory off its import path.
-        env.update(
-            {
-                "PATH": str(Path(sys.executable).parent) + os.pathsep + os.defpath,
-                "PYTHONSAFEPATH": "1",
-                "PYTHONNOUSERSITE": "1",
-                "PYTHONDONTWRITEBYTECODE": "1",
-            }
+        result = subprocess.run(
+            command, cwd=working, env=_environment(), stdout=sys.stderr
         )
-        result = subprocess.run(command, cwd=working, env=env, stdout=sys.stderr)
     if result.returncode:
         raise ValueError(f"Snakemake exited {result.returncode} in {workspace}")
     return {
@@ -211,6 +260,7 @@ def campaign_run(
             raise ValueError(
                 "default workflow outputs must stay inside the project; select an external results root with --directory"
             )
+    _require_engine()
     path = rounds.authority_path(c, authority)
     if round_id is not None or advance:
         if c.research is None or submissions is None or reviews is None:
@@ -252,12 +302,33 @@ def campaign_run(
     elif submissions is not None or reviews is not None:
         raise ValueError("--submissions and --reviews require --round or --advance")
     if c.research is None:
-        payloads = app.research_outputs(c, admitted, app.journal(c, path))
+        events = app.journal(c, path)
+        payloads = app.research_outputs(c, admitted, events)
+        checkpoint = app.frozen_checkpoint(c, [asdict(event) for event in events])
+        active = c
     else:
-        payloads = rounds.outputs(c, admitted, rounds.journal(c, path))
+        state = rounds.journal(c, path)
+        payloads = rounds.outputs(c, admitted, state)
+        checkpoint = rounds.checkpoint(c, state)
+        active = state.with_reviewed_routes(c)
     computed = output_hashes(payloads)
     workspace = root.resolve() / sha256(encode(computed))
-    return _execute("campaign", workspace, {}, dry_run, payloads)
+    result = _execute("campaign", workspace, {}, dry_run, payloads)
+    if not dry_run:
+        checkpoint_path = workspace / "packet-checkpoint.json"
+        admissions_path = workspace / "packet-admissions.json"
+        publish_new(checkpoint_path, encode(checkpoint))
+        publish_new(admissions_path, encode(app.admission_record(c, admitted)))
+        result["selection"] = app.packet_receipt(
+            active,
+            payloads["assessment.json"],
+            workspace / "research.zip",
+            admitted,
+            checkpoint,
+            checkpoint_path=checkpoint_path,
+            admissions_path=admissions_path,
+        )
+    return result
 
 
 def _apply_round(
